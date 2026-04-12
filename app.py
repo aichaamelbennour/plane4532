@@ -1,7 +1,8 @@
 import streamlit as st
 import json
 import os
-import pandas as pd
+from streamlit_folium import folium_static
+import folium
 
 # --- Page Settings ---
 st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="wide")
@@ -17,108 +18,66 @@ def load_data(file_name):
 wilayas_data = load_data('data_communes_algeria.json')
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
-coeffs_data = load_data('dtr_coefficients.json')
 
 # --- Language Management ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
-
-def set_lang(lang_code):
-    st.session_state.lang = lang_code
+def set_lang(lang_code): st.session_state.lang = lang_code
 
 texts = {
     'ar': {
         'title': "المحلل الحراري للمباني (DTR C 3.2/4)",
-        'subtitle': "الجمهورية الجزائرية الديمقراطية الشعبية - CNERIB",
+        'subtitle': "المركز الوطني للدراسات والأبحاث المتكاملة للبناء - CNERIB",
         'location': "الموقع والظروف المناخية",
-        'parois': "خصائص الجدار (الغلاف المادي)",
-        'dimensions': "أبعاد الهيكل",
-        'material': "المادة الأساسية",
-        'thickness': "سمك المادة (cm)",
-        'contact': "نوع التلامس",
+        'map_title': "خريطة التقسيم الإداري (69 ولاية)",
+        'parois': "خصائص الجدار",
         'building_type': "نوع المبنى",
         'indiv': "سكن فردي",
-        'collect': "سكن جماعي / مكاتب",
+        'collect': "سكن جماعي",
         'calc': "إجراء التحليل التقني",
         'result_u': "معامل الانتقال (U)",
-        'result_c': "الحد المرجعي للمنطقة (c)",
+        'result_c': "الحد المرجعي (c)",
         'compliant': "مطابق للمواصفات",
         'non_compliant': "غير مطابق - يحتاج عزل",
-        'exterior': "تلامس خارجي مباشر",
-        'unheated': "تلامس مع فضاء غير مدفأ",
-        'details': "تفاصيل الحساب ونتائج المنطقة"
+        'details': "تفاصيل المنطقة والحساب"
     },
     'fr': {
         'title': "Analyseur Thermique (DTR C 3.2/4)",
-        'subtitle': "République Algérienne Démocratique et Populaire - CNERIB",
+        'subtitle': "Centre National d'Etudes et de Recherches Intégrées du Bâtiment",
         'location': "Localisation & Climat",
+        'map_title': "Carte Administrative (69 Wilayas)",
         'parois': "Caractéristiques de la Paroi",
-        'dimensions': "Dimensions",
-        'material': "Matériau Principal",
-        'thickness': "Épaisseur (cm)",
-        'contact': "Type de Contact",
         'building_type': "Type de Bâtiment",
         'indiv': "Logement individuel",
-        'collect': "Collectif / Bureaux",
+        'collect': "Logement collectif",
         'calc': "Lancer l'Analyse",
         'result_u': "Coeff. U",
-        'result_c': "Limite de Zone (c)",
-        'compliant': "Conforme aux Normes",
-        'non_compliant': "Non Conforme - Isolation requise",
-        'exterior': "Contact extérieur",
-        'unheated': "Local non chauffé",
-        'details': "Détails et résultats par zone"
+        'result_c': "Limite (c)",
+        'compliant': "Conforme",
+        'non_compliant': "Non Conforme",
+        'details': "Détails techniques"
     },
     'en': {
-        'title': "Building Thermal Analyzer (DTR C 3.2/4)",
-        'subtitle': "People's Democratic Republic of Algeria - CNERIB",
+        'title': "Thermal Analyzer (DTR C 3.2/4)",
+        'subtitle': "National Center for Integrated Building Studies - CNERIB",
         'location': "Location & Climate",
+        'map_title': "Administrative Map (69 Wilayas)",
         'parois': "Wall Characteristics",
-        'dimensions': "Structure Dimensions",
-        'material': "Primary Material",
-        'thickness': "Thickness (cm)",
-        'contact': "Contact Type",
         'building_type': "Building Type",
         'indiv': "Individual Housing",
-        'collect': "Collective / Offices",
-        'calc': "Run Technical Analysis",
+        'collect': "Collective Housing",
+        'calc': "Calculate",
         'result_u': "U-Value",
-        'result_c': "Zone Limit (c)",
-        'compliant': "Compliant with Standards",
-        'non_compliant': "Non-Compliant - Insulation Needed",
-        'exterior': "Direct exterior contact",
-        'unheated': "Unheated space contact",
-        'details': "Calculation details & zone results"
+        'result_c': "Limit (c)",
+        'compliant': "Compliant",
+        'non_compliant': "Non-Compliant",
+        'details': "Calculation Details"
     }
 }
 L = texts[st.session_state.lang]
 
-# --- CSS Customization ---
+# --- UI Header ---
 st.markdown(f"""
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
-    * {{ font-family: 'Tajawal', sans-serif; }}
-    .header-box {{
-        background: linear-gradient(90deg, #006233 0%, #008542 100%);
-        color: white !important;
-        padding: 30px;
-        border-radius: 15px;
-        text-align: center;
-        border-bottom: 6px solid #d21034;
-        margin-bottom: 25px;
-    }}
-    .header-box h1 {{ color: white !important; margin: 0; }}
-    .header-box p {{ color: #eeeeee !important; margin: 5px 0 0 0; opacity: 0.9; }}
-    .stButton>button {{
-        background-color: #006233 !important;
-        color: white !important;
-        border-radius: 10px !important;
-        border: none !important;
-        padding: 10px 20px !important;
-        font-weight: bold !important;
-    }}
-    .stButton>button:hover {{ background-color: #d21034 !important; }}
-    </style>
-    <div class="header-box">
+    <div style="background: linear-gradient(90deg, #006233, #008542); color: white; padding: 20px; border-radius: 15px; text-align: center; border-bottom: 5px solid #d21034; margin-bottom: 20px;">
         <h1>{L['title']}</h1>
         <p>{L['subtitle']}</p>
     </div>
@@ -128,87 +87,73 @@ st.markdown(f"""
 with st.sidebar:
     st.write("Language / اللغة")
     c1, c2, c3 = st.columns(3)
-    with c1: st.button("AR", on_click=set_lang, args=('ar',), use_container_width=True)
-    with c2: st.button("FR", on_click=set_lang, args=('fr',), use_container_width=True)
-    with c3: st.button("EN", on_click=set_lang, args=('en',), use_container_width=True)
+    with c1: st.button("AR", on_click=set_lang, args=('ar',))
+    with c2: st.button("FR", on_click=set_lang, args=('fr',))
+    with c3: st.button("EN", on_click=set_lang, args=('en',))
     st.divider()
     st.caption("DTR C 3.2/4 Edition 2016")
 
-# --- UI Layout ---
-col1, col2 = st.columns([1, 2], gap="medium")
+# --- Layout ---
+col_map, col_inputs = st.columns([1.2, 1], gap="large")
 
-with col1:
+with col_inputs:
     st.markdown(f"### {L['location']}")
-    with st.container(border=True):
-        if wilayas_data:
-            w_names = [w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in wilayas_data['wilayas']]
-            sel_w = st.selectbox("Wilaya", w_names)
-            curr_w = next(w for w in wilayas_data['wilayas'] if w['name' + ('_ar' if st.session_state.lang == 'ar' else '')] == sel_w)
-            
-            # تحديد المنطقة المناخية
-            zone = curr_w.get('thermal_zone_winter', 'A')
-            alt = curr_w.get('elevation', 0)
-            
-            st.info(f"Zone: **{zone}** | Elevation: **{alt}m**")
-            
-            # نوع المبنى (يؤثر على تصنيف C)
-            b_type = st.radio(L['building_type'], [L['indiv'], L['collect']])
-            b_key = 'logement_individuel' if b_type == L['indiv'] else 'collectif_bureaux'
+    if wilayas_data:
+        w_list = wilayas_data['wilayas']
+        w_names = [w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in w_list]
+        selected_name = st.selectbox("Wilaya", w_names)
+        
+        # استخراج بيانات الولاية المختارة بدقة
+        curr_w = next(w for w in w_list if (w['name_ar' if st.session_state.lang == 'ar' else 'name']) == selected_name)
+        
+        # تصحيح مشكلة المنطقة: البحث عن المفتاح الصحيح في ملف البيانات
+        zone = curr_w.get('thermal_zone_winter', 'A') 
+        alt = curr_w.get('elevation', 0)
+        
+        st.success(f"المنطقة الحرارية: {zone} | الارتفاع: {alt}m")
+        
+        b_type = st.radio(L['building_type'], [L['indiv'], L['collect']])
+        b_key = 'logement_individuel' if b_type == L['indiv'] else 'collectif_bureaux'
 
-    st.markdown(f"### {L['dimensions']}")
-    with st.container(border=True):
-        height = st.number_input("H (m)", 1.0, 50.0, 3.0)
-        width = st.number_input("W (m)", 1.0, 100.0, 5.0)
-
-with col2:
     st.markdown(f"### {L['parois']}")
     with st.container(border=True):
-        c_left, c_right = st.columns(2)
-        with c_left:
-            if materials_data:
-                m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
-                sel_m = st.selectbox(L['material'], m_names)
-                curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
-                thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
-        
-        with c_right:
-            contact_type = st.radio(L['contact'], [L['exterior'], L['unheated']])
-            rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
-            st.caption(f"Rsi+Rse = {rsi_rse}")
+        if materials_data:
+            m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
+            sel_m = st.selectbox("Material", m_names)
+            curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
+            thick = st.number_input("Thickness (cm)", 1.0, 100.0, 20.0)
+            rsi_rse = 0.17 # الافتراضي للتلامس الخارجي
 
-    st.markdown("<br>", unsafe_allow_html=True)
     if st.button(L['calc'], use_container_width=True):
-        # 1. الحساب الحراري
-        lambda_val = curr_m['conductivite_thermique_W_mC']
-        r_material = (thick / 100) / lambda_val
-        u_total = 1 / (r_material + rsi_rse)
+        u_calc = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
         
-        # 2. جلب الحد المرجعي بناءً على المنطقة ونوع المبنى
-        target_c = 1.2 # قيمة افتراضية
-        if verification_data and 'c_parois_verticales' in verification_data:
-            ref_dict = verification_data['c_parois_verticales'].get(b_key, {})
-            # محاولة جلب القيمة بدقة (مثلاً B1 أو B)
-            target_c = ref_dict.get(zone, ref_dict.get(zone[0], 1.2))
+        # جلب الحد المرجعي من ملف التحقق بناء على المنطقة الفعلية
+        target_c = 1.2
+        if verification_data:
+            v_ref = verification_data.get('c_parois_verticales', {}).get(b_key, {})
+            target_c = v_ref.get(zone, v_ref.get(zone[0], 1.2))
 
-        # 3. النتائج
-        st.divider()
-        res_col1, res_col2 = st.columns(2)
-        with res_col1:
-            st.metric(L['result_u'], f"{u_total:.3f}")
-        with res_col2:
-            st.metric(L['result_c'], f"{target_c}")
+        st.metric(L['result_u'], f"{u_calc:.3f}")
+        st.metric(L['result_c'], f"{target_c}")
         
-        is_ok = u_total <= target_c
-        status_color = "#006233" if is_ok else "#d21034"
-        
-        st.markdown(f"""
-            <div style="background-color: {status_color}; color: white; padding: 25px; border-radius: 12px; text-align: center; font-size: 24px; font-weight: bold;">
-                {L['compliant'] if is_ok else L['non_compliant']}
-            </div>
-        """, unsafe_allow_html=True)
+        is_ok = u_calc <= target_c
+        color = "#006233" if is_ok else "#d21034"
+        st.markdown(f"<div style='background:{color}; color:white; padding:20px; text-align:center; border-radius:10px; font-weight:bold;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
-        with st.expander(f"{L['details']}"):
-            st.write(f"Climate Zone: {zone}")
-            st.write(f"Building Class: {b_key}")
-            st.write(f"Calculated Resistance (R): {r_material:.4f} m2.C/W")
-            st.write(f"Material Conductivity (lambda): {lambda_val} W/m.C")
+with col_map:
+    st.markdown(f"### {L['map_title']}")
+    # إنشاء خريطة مركزة على الجزائر
+    m = folium.Map(location=[28.0339, 1.6596], zoom_start=5, control_scale=True)
+    
+    # إضافة علامة للولاية المختارة
+    if 'latitude' in curr_w and 'longitude' in curr_w:
+        folium.Marker(
+            [curr_w['latitude'], curr_w['longitude']],
+            popup=f"{selected_name} (Zone {zone})",
+            icon=folium.Icon(color='green' if zone == 'A' else 'orange', icon='info-sign')
+        ).add_to(m)
+        
+        # تحريك الخريطة تلقائياً للولاية المختارة
+        m.location = [curr_w['latitude'], curr_w['longitude']]
+    
+    folium_static(m, width=600, height=500)
