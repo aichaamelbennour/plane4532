@@ -15,17 +15,17 @@ def load_data(file_name):
             except: return None
     return None
 
-# --- حل مشكلة انحراف وتبديل الإحداثيات ---
+# --- دالة تصحيح انحراف وتبديل الإحداثيات (بناءً على جغرافيا الجزائر) ---
 def smart_fix_coords(lat, lon):
     try:
         v1, v2 = float(lat), float(lon)
-        # في الجزائر: Latitude (الشمال) دائماً بين 18 و 38
-        # إذا وجدنا أن الرقم الثاني هو الذي يقع في هذا النطاق، نقوم بالتبديل تلقائياً
+        # في الجزائر: خط العرض (Latitude) دائماً بين 18 و 38
+        # إذا كانت القيمة الثانية (v2) هي التي تقع في هذا النطاق، نقوم بالتبديل تلقائياً
         if 18 <= v2 <= 38 and not (18 <= v1 <= 38):
             return v2, v1
         return v1, v2
     except:
-        return 36.7, 3.0
+        return 36.7, 3.0  # إحداثيات العاصمة كاحتياط
 
 def get_comprehensive_wilayas():
     base = load_data('data_communes_algeria.json')
@@ -42,7 +42,7 @@ def get_comprehensive_wilayas():
         w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
     return wilayas
 
-# تحميل الملفات
+# تحميل الملفات الأساسية
 wilayas_list = get_comprehensive_wilayas()
 all_communes = load_data('communes_enriched.json')
 materials_data = load_data('dtr_materiaux.json')
@@ -74,11 +74,11 @@ texts = {
         'parois': "Caractéristiques de la Paroi",
         'dimensions': "Dimensions", 'material': "Matériau",
         'thickness': "Épaisseur (cm)", 'contact': "Contact",
-        'calc': "Analyser", 'result_u': "Coeff. U",
+        'calc': "Lancer l'Analyse", 'result_u': "Coeff. U",
         'result_c': "Limite (c)", 'compliant': "Conforme",
         'non_compliant': "Non Conforme",
-        'exterior': "Extérieur", 'unheated': "Non chauffé",
-        'map_title': "Localisation (Vue Satellite)", 'dir': 'ltr'
+        'exterior': "Extérieur", 'unheated': "Local non chauffé",
+        'map_title': "Localisation (Satellite)", 'dir': 'ltr'
     },
     'en': {
         'title': "Building Thermal Analyzer (DTR C 3.2/4)",
@@ -87,7 +87,7 @@ texts = {
         'wilaya': "Wilaya", 'commune': "Commune",
         'parois': "Wall Characteristics",
         'dimensions': "Dimensions", 'material': "Material",
-        'thickness': "Thickness (cm)", 'contact': "Contact",
+        'thickness': "Thickness (cm)", 'contact': "Contact Type",
         'calc': "Run Analysis", 'result_u': "U-Value",
         'result_c': "Ref Limit (c)", 'compliant': "Compliant",
         'non_compliant': "Non-Compliant",
@@ -98,14 +98,14 @@ texts = {
 
 with st.sidebar:
     st.title("🌐 Settings / الإعدادات")
-    lang_choice = st.selectbox("Select Language / اختر اللغة", options=["العربية", "Français", "English"])
+    lang_choice = st.selectbox("Select Language", options=["العربية", "Français", "English"])
     if lang_choice == "العربية": st.session_state.lang = 'ar'
     elif lang_choice == "Français": st.session_state.lang = 'fr'
     else: st.session_state.lang = 'en'
 
 L = texts[st.session_state.lang]
 
-# --- تصميم CSS (نفس التصميم الأخضر) ---
+# --- تصميم واجهة المستخدم CSS ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
@@ -133,7 +133,6 @@ with col_inputs:
             sel_w_id = st.selectbox(L['wilaya'], list(w_options.keys()), format_func=lambda x: f"{x} - {w_options[x]}")
             curr_w = next(w for w in wilayas_list if str(w['id']).zfill(2) == sel_w_id)
             
-            # تحديد إحداثيات افتراضية
             lat, lon = curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0)
             elevation = curr_w.get('elevation', 0)
 
@@ -171,18 +170,21 @@ with col_inputs:
 with col_map:
     st.markdown(f"### {L['map_title']}")
     
-    # تصحيح الإحداثيات قبل العرض
+    # تصحيح الإحداثيات المقلوبة (التبديل بين Lat و Lon عند الضرورة)
     lat_fixed, lon_fixed = smart_fix_coords(lat, lon)
     
-    # استخدام خريطة Google Satellite بدون بيانات تجارية
+    # إنشاء الخريطة باستخدام Google Satellite Tiles
+    google_tile = "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}"
     m = folium.Map(
         location=[lat_fixed, lon_fixed], 
-        zoom_start=15, 
-        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", 
+        zoom_start=16, 
+        tiles=google_tile, 
         attr='Google Satellite'
     )
     folium.Marker([lat_fixed, lon_fixed], icon=folium.Icon(color='red', icon='home')).add_to(m)
-    folium_static(m, width=700, height=480)
+    
+    # استخدام مفتاح فريد (Key) لضمان تحديث الخريطة فورياً عند تغيير الموقع
+    folium_static(m, width=700, height=480, key=f"map_{lat_fixed}_{lon_fixed}")
     
     st.markdown(f"### {L['dimensions']}")
     with st.container(border=True):
