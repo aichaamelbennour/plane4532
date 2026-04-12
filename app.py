@@ -9,8 +9,10 @@ st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="w
 def load_data(file_name):
     if os.path.exists(file_name):
         with open(file_name, 'r', encoding='utf-8') as f:
-            try: return json.load(f)
-            except: return None
+            try:
+                return json.load(f)
+            except:
+                return None
     return None
 
 def get_comprehensive_wilayas():
@@ -18,6 +20,7 @@ def get_comprehensive_wilayas():
     if not base: return []
     wilayas = base.get('wilayas', [])
     zone_map = {}
+    # دمج المناطق الحرارية من الملفات الفرعية
     for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
                            ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
         data = load_data(z_file)
@@ -28,7 +31,7 @@ def get_comprehensive_wilayas():
         w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
     return wilayas
 
-# تحميل الملفات
+# تحميل ملفات البيانات الأساسية
 wilayas_list = get_comprehensive_wilayas()
 all_communes = load_data('communes_enriched.json')
 materials_data = load_data('dtr_materiaux.json')
@@ -50,7 +53,7 @@ texts = {
         'result_c': "الحد المرجعي (c)", 'compliant': "مطابق للمواصفات",
         'non_compliant': "غير مطابق - يحتاج عزل",
         'exterior': "تلامس خارجي مباشر", 'unheated': "تلامس مع فضاء غير مدفأ",
-        'summary': "ملخص التحليل", 'dir': 'rtl'
+        'summary': "نتائج التحليل الحراري", 'dir': 'rtl'
     },
     'fr': {
         'title': "Analyseur Thermique (DTR C 3.2/4)",
@@ -60,24 +63,24 @@ texts = {
         'parois': "Caractéristiques de la Paroi",
         'dimensions': "Dimensions du bâtiment", 'material': "Matériau Principal",
         'thickness': "Épaisseur (cm)", 'contact': "Type de Contact",
-        'calc': "Lancer l'Analyse", 'result_u': "Coeff. U",
-        'result_c': "Limite (c)", 'compliant': "Conforme aux Normes",
-        'non_compliant': "Non Conforme - Isolation requise",
+        'calc': "Calculer", 'result_u': "Coeff. U",
+        'result_c': "Limite (c)", 'compliant': "Conforme",
+        'non_compliant': "Non Conforme",
         'exterior': "Contact extérieur", 'unheated': "Local non chauffé",
-        'summary': "Résumé de l'Analyse", 'dir': 'ltr'
+        'summary': "Résultats de l'Analyse", 'dir': 'ltr'
     }
 }
 
 with st.sidebar:
-    st.title("🌐 Settings / الإعدادات")
-    lang_choice = st.selectbox("Select Language", options=["العربية", "Français", "English"])
+    st.title("الإعدادات / Settings")
+    lang_choice = st.selectbox("Language / اللغة", options=["العربية", "Français", "English"])
     if lang_choice == "العربية": st.session_state.lang = 'ar'
     elif lang_choice == "Français": st.session_state.lang = 'fr'
     else: st.session_state.lang = 'en'
 
 L = texts.get(st.session_state.lang, texts['ar'])
 
-# --- التصميم CSS ---
+# --- التصميم الداخلي CSS ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
@@ -88,10 +91,6 @@ st.markdown(f"""
         color: white; padding: 25px; border-radius: 12px;
         text-align: center; border-bottom: 5px solid #d32f2f; margin-bottom: 30px;
     }}
-    .metric-card {{
-        background-color: #f8f9fa; border: 1px solid #e0e0e0;
-        padding: 20px; border-radius: 10px; text-align: center;
-    }}
     </style>
     <div class="header-box">
         <h1>{L['title']}</h1>
@@ -99,17 +98,18 @@ st.markdown(f"""
     </div>
 """, unsafe_allow_html=True)
 
-# تقسيم الشاشة إلى مدخلات ونتائج
+# تقسيم الشاشة إلى عمودين: مدخلات ونتائج
 col_inputs, col_results = st.columns([1, 1], gap="large")
 
 with col_inputs:
-    st.markdown(f"### 📍 {L['location']}")
+    st.markdown(f"### {L['location']}")
     with st.container(border=True):
         if wilayas_list:
             w_options = {str(w['id']).zfill(2): w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in wilayas_list}
             sel_w_id = st.selectbox(L['wilaya'], options=list(w_options.keys()), format_func=lambda x: f"{x} - {w_options[x]}")
             curr_w = next(w for w in wilayas_list if str(w['id']).zfill(2) == sel_w_id)
             
+            elevation = 0
             if all_communes:
                 rel_communes = [c for c in all_communes if str(c['wilaya_id']).zfill(2) == sel_w_id or str(c['wilaya_id']) == str(int(sel_w_id))]
                 if rel_communes:
@@ -119,9 +119,9 @@ with col_inputs:
                     elevation = curr_w.get('elevation', 0)
             
             zone = curr_w.get('thermal_zone_winter', 'A')
-            st.success(f"**Zone Thermique: {zone}** | **Altitude: {elevation}m**")
+            st.info(f"المنطقة الحرارية: {zone} | الارتفاع: {elevation} متر")
 
-    st.markdown(f"### 🏗️ {L['parois']}")
+    st.markdown(f"### {L['parois']}")
     with st.container(border=True):
         if materials_data:
             m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
@@ -131,43 +131,38 @@ with col_inputs:
             contact_type = st.radio(L['contact'], [L['exterior'], L['unheated']])
             rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
 
-    st.markdown(f"### 📐 {L['dimensions']}")
-    with st.container(border=True):
-        c1, c2 = st.columns(2)
-        h_build = c1.number_input("H (m)", 1.0, 50.0, 3.0)
-        w_build = c2.number_input("W (m)", 1.0, 100.0, 10.0)
-
 with col_results:
-    st.markdown(f"### 📊 {L['summary']}")
+    st.markdown(f"### {L['summary']}")
     
-    # إجراء الحسابات
+    # حساب معامل الانتقال الحراري U
+    # U = 1 / ( (السمك بالمتر / الناقلية) + المقاومة السطحية )
     u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
+    
+    # جلب القيم المرجعية من ملف التحقق
     ref_table = verification_data.get('c_parois_verticales', {}).get('logement_individuel', {}) if verification_data else {}
     target_c = ref_table.get(zone, 1.2)
     
     is_ok = u_val <= target_c
-    color = "#2e7d32" if is_ok else "#d32f2f"
-    status_text = L['compliant'] if is_ok else L['non_compliant']
+    status_color = "#2e7d32" if is_ok else "#d32f2f"
 
-    # عرض النتائج في بطاقات جميلة
     with st.container(border=True):
-        st.write(f"**{L['material']}:** {sel_m}")
-        st.write(f"**{L['contact']}:** {contact_type}")
-        
+        st.write(f"المادة المختارة: **{sel_m}**")
+        st.write(f"نوع التماس: **{contact_type}**")
         st.divider()
         
         m1, m2 = st.columns(2)
-        m1.metric(label=L['result_u'], value=f"{u_val:.3f}", delta=None)
-        m2.metric(label=L['result_c'], value=f"{target_c}", delta=None)
+        m1.metric(label=L['result_u'], value=f"{u_val:.3f}")
+        m2.metric(label=L['result_c'], value=f"{target_c}")
         
         st.markdown(f"""
-            <div style="background-color:{color}; color:white; padding:20px; border-radius:10px; text-align:center; font-size:20px; font-weight:bold; margin-top:20px;">
-                {status_text}
+            <div style="background-color:{status_color}; color:white; padding:20px; border-radius:10px; text-align:center; font-size:20px; font-weight:bold; margin-top:15px;">
+                {L['compliant'] if is_ok else L['non_compliant']}
             </div>
         """, unsafe_allow_html=True)
 
-    # معلومات إضافية عن المادة
-    with st.expander("Technical Details / تفاصيل تقنية"):
-        st.write(f"λ (Lambda): {curr_m['conductivite_thermique_W_mC']} W/m.°C")
-        st.write(f"R (Resistance): {(thick/100)/curr_m['conductivite_thermique_W_mC']:.3f} m².°C/W")
-        st.write(f"Surface Area: {h_build * w_build} m²")
+    st.markdown("### أبعاد الهيكل")
+    with st.container(border=True):
+        c1, c2 = st.columns(2)
+        h_val = c1.number_input("الارتفاع (م)", 1.0, 50.0, 3.0)
+        w_val = c2.number_input("العرض (م)", 1.0, 100.0, 10.0)
+        st.write(f"المساحة الإجمالية للجدار: **{h_val * w_val:.2f} متر مربع**")
