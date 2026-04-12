@@ -4,10 +4,10 @@ import os
 import folium
 from streamlit_folium import folium_static
 
-# --- Page Settings ---
+# --- إعدادات الصفحة ---
 st.set_page_config(page_title="DTR Thermal Pro 69", page_icon="🇩🇿", layout="wide")
 
-# --- Data Loading Function ---
+# --- دالة تحميل البيانات ودمج المناطق ---
 def load_data(file_name):
     if os.path.exists(file_name):
         with open(file_name, 'r', encoding='utf-8') as f:
@@ -19,12 +19,14 @@ def get_comprehensive_wilayas():
     if not base: return []
     wilayas = base.get('wilayas', [])
     zone_map = {}
+    # دمج المناطق من الملفات المرفوعة (A, A1, B, C)
     for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
                            ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
         data = load_data(z_file)
         if data:
             for item in data:
                 if 'id' in item: zone_map[item['id']] = z_name
+    
     for w in wilayas:
         w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
     return wilayas
@@ -33,8 +35,8 @@ wilayas_list = get_comprehensive_wilayas()
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
-# --- Language Management ---
-if 'lang' not in st.session_state: st.session_state.lang = 'ar'
+# --- إدارة اللغات ---
+if 'lang' not in st.session_state: st.session_state.lang = 'fr'
 def set_lang(lang_code): st.session_state.lang = lang_code
 
 texts = {
@@ -43,6 +45,7 @@ texts = {
         'sub_title': "منصة تقنية للمطابقة مع المعيار DTR C 3.2/4 - CNERIB",
         'location': "البيانات المناخية والجغرافية",
         'parois': "المواصفات التقنية للغلاف",
+        'dimensions': "أبعاد الهيكل الإنشائي",
         'material': "المادة الإنشائية",
         'thickness': "السمك الإنشائي (cm)",
         'contact': "بيئة التلامس",
@@ -58,6 +61,7 @@ texts = {
         'sub_title': "Plateforme de Conformité Réglementaire DTR C 3.2/4",
         'location': "Données Climatiques & Géographiques",
         'parois': "Spécifications de l'Enveloppe",
+        'dimensions': "Dimensions de la Structure",
         'material': "Matériau de Construction",
         'thickness': "Épaisseur (cm)",
         'contact': "Environnement de Contact",
@@ -73,6 +77,7 @@ texts = {
         'sub_title': "Technical Compliance Platform for DTR C 3.2/4 Standards",
         'location': "Climate & Geographical Data",
         'parois': "Envelope Technical Specifications",
+        'dimensions': "Structure Dimensions",
         'material': "Construction Material",
         'thickness': "Thickness (cm)",
         'contact': "Contact Environment",
@@ -86,33 +91,28 @@ texts = {
 }
 L = texts[st.session_state.lang]
 
-# --- Professional Styling (Green, Red, White) ---
+# --- التصميم البصري (أخضر، أحمر، أبيض) ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;500;700&display=swap');
     * {{ font-family: 'Roboto', sans-serif; }}
     
-    .stApp {{
-        background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
-    }}
-    
     .header-box {{
         background: linear-gradient(90deg, #006233 0%, #008542 45%, #ffffff 50%, #d21034 55%, #a60d29 100%);
-        padding: 40px; border-radius: 0 0 30px 30px; text-align: center;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.15); margin-bottom: 30px;
+        padding: 35px; border-radius: 0 0 25px 25px; text-align: center;
+        box-shadow: 0 8px 25px rgba(0,0,0,0.15); margin-bottom: 25px;
     }}
-    .header-box h1 {{ color: #ffffff !important; font-weight: 700; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); margin: 0; }}
-    .header-box p {{ color: #ffffff !important; opacity: 0.9; font-weight: 300; letter-spacing: 1px; }}
+    .header-box h1 {{ color: #ffffff !important; font-weight: 700; margin: 0; }}
+    .header-box p {{ color: #ffffff !important; opacity: 0.9; font-weight: 300; }}
 
     .map-frame {{
-        border: 5px solid #ffffff; border-radius: 20px; overflow: hidden;
-        box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+        border: 4px solid #ffffff; border-radius: 20px; overflow: hidden;
+        box-shadow: 0 12px 30px rgba(0,0,0,0.2);
     }}
     
     .stButton>button {{
         background: linear-gradient(90deg, #006233, #d21034) !important;
-        color: white !important; border: none !important; border-radius: 12px !important;
-        font-weight: bold !important; transition: 0.3s !important;
+        color: white !important; border-radius: 12px !important; font-weight: bold !important;
     }}
     </style>
     <div class="header-box">
@@ -121,20 +121,20 @@ st.markdown(f"""
     </div>
 """, unsafe_allow_html=True)
 
-# --- Sidebar ---
+# --- القائمة الجانبية للغات ---
 with st.sidebar:
-    st.write("🌍 Language Selection")
+    st.write("🌍 Selection de la Langue / Language Selection")
     c1, c2, c3 = st.columns(3)
     with c1: st.button("AR", on_click=set_lang, args=('ar',), use_container_width=True)
     with c2: st.button("FR", on_click=set_lang, args=('fr',), use_container_width=True)
     with c3: st.button("EN", on_click=set_lang, args=('en',), use_container_width=True)
     st.divider()
-    st.caption("DTR C 3.2/4 - Professional Edition")
+    st.caption("DTR C 3.2/4 - Technical Edition")
 
-# --- UI Layout ---
-col_map, col_ctrl = st.columns([1.3, 1], gap="large")
+# --- التخطيط الرئيسي ---
+col_left, col_right = st.columns([1.3, 1], gap="large")
 
-with col_ctrl:
+with col_right:
     st.markdown(f"### 📍 {L['location']}")
     with st.container(border=True):
         if wilayas_list:
@@ -152,7 +152,8 @@ with col_ctrl:
             sel_m = st.selectbox(L['material'], m_names)
             curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
             thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
-            rsi_rse = st.selectbox(L['contact'], [0.17, 0.22], format_func=lambda x: "Extérieur (0.17)" if x==0.17 else "Local non chauffé (0.22)")
+            rsi_rse = st.selectbox(L['contact'], [0.17, 0.22], 
+                                   format_func=lambda x: "Contact Extérieur (0.17)" if x==0.17 else "Local Non Chauffé (0.22)")
 
     if st.button(L['calc'], use_container_width=True):
         u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
@@ -167,12 +168,23 @@ with col_ctrl:
         
         is_ok = u_val <= target_c
         color = "#006233" if is_ok else "#d21034"
-        st.markdown(f"<div style='background:{color}; color:white; padding:20px; border-radius:15px; text-align:center; font-size:20px; font-weight:bold; box-shadow:0 4px 15px rgba(0,0,0,0.1);'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='background:{color}; color:white; padding:20px; border-radius:15px; text-align:center; font-size:20px; font-weight:bold;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
-with col_map:
+with col_left:
     st.markdown(f"### 🛰️ {L['map_title']}")
     st.markdown('<div class="map-frame">', unsafe_allow_html=True)
-    m = folium.Map(location=[lat, lon], zoom_start=10, tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr='Esri Satellite')
-    folium.Marker([lat, lon], popup=f"{curr_w['name']} Zone {zone}", icon=folium.Icon(color='red', icon='dot')).add_to(m)
-    folium_static(m, width=750, height=550)
+    m = folium.Map(location=[lat, lon], zoom_start=11, 
+                   tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 
+                   attr='Esri Satellite')
+    folium.Marker([lat, lon], popup=f"{curr_w['name']} Zone {zone}", icon=folium.Icon(color='red')).add_to(m)
+    folium_static(m, width=750, height=520)
     st.markdown('</div>', unsafe_allow_html=True)
+
+    # --- إضافة أبعاد المبنى هنا ---
+    st.markdown(f"### 📏 {L['dimensions']}")
+    with st.container(border=True):
+        d_col1, d_col2 = st.columns(2)
+        with d_col1:
+            st.number_input("Hauteur / Height (m)", 1.0, 100.0, 3.0, key="h_dim")
+        with d_col2:
+            st.number_input("Largeur / Width (m)", 1.0, 200.0, 10.0, key="w_dim")
