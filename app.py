@@ -33,7 +33,7 @@ wilayas_list = get_comprehensive_wilayas()
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
-# --- إدارة اللغات ---
+# --- نظام اللغات ---
 if 'lang' not in st.session_state: st.session_state.lang = 'fr'
 def set_lang(lang_code): st.session_state.lang = lang_code
 
@@ -73,84 +73,90 @@ texts = {
 }
 L = texts[st.session_state.lang]
 
-# --- تصميم الواجهة الداكن (Dark Technical Design) ---
+# --- تصميم الواجهة التقني المتطور (Technical Light Mode) ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
     * {{ font-family: 'JetBrains Mono', monospace; }}
     
-    /* منع الخلفية البيضاء المتوهجة */
     .stApp {{
-        background-color: #0e1117;
+        background-color: #f8f9fa;
     }}
 
-    /* تصميم إطار العنوان الجديد */
-    .header-frame {{
-        background: #1a1c23;
-        border-top: 5px solid #006233;
+    /* إطار العنوان - ألوان العلم الوطني */
+    .technical-header {{
+        background-color: #ffffff;
+        border-top: 12px solid #006233;
         border-bottom: 5px solid #d21034;
-        border-left: 2px solid #ffffff;
-        border-right: 2px solid #ffffff;
-        padding: 25px;
+        border-left: 2px solid #dddddd;
+        border-right: 2px solid #dddddd;
+        padding: 30px;
         text-align: center;
-        margin-bottom: 35px;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        margin-bottom: 25px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.05);
     }}
-    .header-frame h1 {{ 
-        color: #ffffff !important; 
-        font-weight: 800; 
-        font-size: 26px;
-        margin: 0;
-        text-transform: uppercase;
-    }}
-    .header-frame p {{ color: #00ff00 !important; font-size: 14px; margin-top: 5px; opacity: 0.8; }}
+    .technical-header h1 {{ color: #1a1a1a !important; font-weight: 800; margin: 0; }}
+    .technical-header p {{ color: #006233 !important; font-weight: 700; margin-top: 5px; }}
 
-    /* إطار الخريطة التقني المحكم */
-    .map-outer-border {{
-        background-color: #1a1c23;
-        padding: 10px;
-        border: 2px solid #333333;
+    /* إطار الخريطة الهندسي */
+    .map-frame-wrapper {{
+        background-color: #ffffff;
+        padding: 8px;
+        border: 2px solid #000000;
         border-radius: 4px;
-        box-shadow: inset 0 0 15px #000000;
+        box-shadow: 10px 10px 0px #006233;
+        margin-bottom: 20px;
+    }}
+
+    /* أزرار اختيار اللغة */
+    .lang-bar {{
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 20px;
+        padding: 10px;
+        background: #eeeeee;
+        border-radius: 5px;
     }}
     
-    /* الأزرار التقنية */
     .stButton>button {{
-        background: linear-gradient(90deg, #1e1e1e, #2d2d2d) !important;
-        color: #00ff00 !important;
-        border: 1px solid #006233 !important;
         border-radius: 0px !important;
         font-weight: bold !important;
         text-transform: uppercase;
     }}
-    .stButton>button:hover {{
-        border-color: #d21034 !important;
-        color: #ffffff !important;
-    }}
-
-    /* تعديل نصوص العناوين الجانبية */
-    h4 {{ color: #ffffff !important; border-left: 5px solid #006233; padding-left: 10px; }}
     </style>
-    
-    <div class="header-frame">
+""", unsafe_allow_html=True)
+
+# --- بار اللغات العلوي ---
+lang_col1, lang_col2, lang_col3 = st.columns([2, 1, 2])
+with lang_col2:
+    st.markdown('<div class="lang-bar">', unsafe_allow_html=True)
+    la_col1, la_col2 = st.columns(2)
+    la_col1.button("AR", on_click=set_lang, args=('ar',), use_container_width=True)
+    la_col2.button("FR", on_click=set_lang, args=('fr',), use_container_width=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+
+# --- العنوان ---
+st.markdown(f"""
+    <div class="technical-header">
         <h1>{L['main_title']}</h1>
         <p>{L['sub_title']}</p>
     </div>
 """, unsafe_allow_html=True)
 
 # --- التخطيط الرئيسي ---
-col_map, col_form = st.columns([1.6, 1], gap="medium")
+col_map, col_form = st.columns([1.6, 1], gap="large")
 
 with col_form:
     st.markdown(f"#### {L['location']}")
     with st.container(border=True):
         if wilayas_list:
             w_names = [f"{str(w['id']).zfill(2)} - {w['name_ar' if st.session_state.lang=='ar' else 'name']}" for w in wilayas_list]
-            sel_w = st.selectbox("CODE_WILAYA", w_names)
+            sel_w = st.selectbox("WILAYA_ID", w_names)
             curr_w = next(w for w in wilayas_list if f"{str(w['id']).zfill(2)}" in sel_w)
             zone = curr_w.get('thermal_zone_winter', 'A')
             lat, lon = curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0)
-            st.info(f"COORD: {lat}, {lon} | ZONE: {zone}")
+            st.code(f"COORD: {lat}, {lon}\nZONE: {zone}")
 
     st.markdown(f"#### {L['parois']}")
     with st.container(border=True):
@@ -178,17 +184,17 @@ with col_form:
 
 with col_map:
     st.markdown(f"#### {L['map_title']}")
-    st.markdown('<div class="map-outer-border">', unsafe_allow_html=True)
-    # خريطة قمر صناعي عالية الدقة مع إطار داكن لمنع الإجهاد البصري
-    m = folium.Map(location=[lat, lon], zoom_start=16, 
+    st.markdown('<div class="map-frame-wrapper">', unsafe_allow_html=True)
+    # خريطة قمر صناعي عالية الدقة
+    m = folium.Map(location=[lat, lon], zoom_start=15, 
                    tiles='https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', 
                    attr='Google Satellite Hybrid')
-    folium.CircleMarker([lat, lon], radius=12, color="#00ff00", weight=3, fill=True, fill_color="#006233").add_to(m)
+    folium.Marker([lat, lon], icon=folium.Icon(color='red')).add_to(m)
     folium_static(m, width=820, height=560)
     st.markdown('</div>', unsafe_allow_html=True)
 
     st.markdown(f"#### {L['dimensions']}")
     with st.container(border=True):
         d1, d2 = st.columns(2)
-        d1.number_input("H (m)", 1.0, 50.0, 3.0)
-        d2.number_input("W (m)", 1.0, 150.0, 10.0)
+        d1.number_input("HEIGHT (m)", 1.0, 50.0, 3.0)
+        d2.number_input("WIDTH (m)", 1.0, 150.0, 10.0)
