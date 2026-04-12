@@ -33,175 +33,156 @@ wilayas_list = get_comprehensive_wilayas()
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
-# --- نظام اللغات ---
+# --- نظام اللغات والوضع ---
 if 'lang' not in st.session_state: st.session_state.lang = 'fr'
+if 'theme' not in st.session_state: st.session_state.theme = 'dark'
+
 def set_lang(lang_code): st.session_state.lang = lang_code
+def toggle_theme(): st.session_state.theme = 'light' if st.session_state.theme == 'dark' else 'dark'
 
 texts = {
     'ar': {
-        'main_title': "نظام التحليل الطاقي والحراري للمباني",
-        'sub_title': "منصة المطابقة مع المعيار DTR C 3.2/4 - الجزائر",
-        'location': "المعطيات الجغرافية",
-        'parois': "خصائص الغلاف الحراري",
+        'main_title': "نظام التحليل الحراري للمباني",
+        'sub_title': "المطابقة التقنية DTR C 3.2/4",
+        'location': "البيانات الجغرافية",
+        'parois': "مواصفات الغلاف",
         'dimensions': "القياسات الهيكلية",
         'material': "المادة الإنشائية",
         'thickness': "السمك (cm)",
-        'contact': "محيط التلامس",
-        'calc': "بدء المعالجة التقنية",
-        'result_u': "معامل U الحالي",
-        'result_c': "العتبة المرجعية",
-        'compliant': "الحالة: مطابق للمعايير",
-        'non_compliant': "الحالة: غير مطابق - يتطلب عزل",
-        'map_title': "المسح الفضائي الرقمي"
+        'contact': "التلامس",
+        'calc': "بدء التحليل",
+        'result_u': "معامل U",
+        'result_c': "المعيار",
+        'compliant': "الحالة: مطابق",
+        'non_compliant': "الحالة: غير مطابق",
+        'map_title': "المسح الفضائي"
     },
     'fr': {
         'main_title': "SYSTEME D'ANALYSE THERMIQUE",
-        'sub_title': "CONFORMITE REGLEMENTAIRE DTR C 3.2/4 - ALGERIE",
-        'location': "DONNEES GEOGRAPHIQUES",
-        'parois': "SPECIFICATIONS ENVELOPPE",
-        'dimensions': "MESURES STRUCTURELLES",
+        'sub_title': "CONFORMITE DTR C 3.2/4",
+        'location': "GEOGRAPHIE",
+        'parois': "ENVELOPPE",
+        'dimensions': "MESURES",
         'material': "MATERIAU",
         'thickness': "EPAISSEUR (cm)",
         'contact': "CONTACT",
-        'calc': "LANCER L'ANALYSE",
+        'calc': "ANALYSER",
         'result_u': "COEFFICIENT U",
-        'result_c': "SEUIL REQUIS",
+        'result_c': "REFERENCE",
         'compliant': "STATUT: CONFORME",
         'non_compliant': "STATUT: NON CONFORME",
-        'map_title': "SURVEILLANCE SATELLITAIRE"
+        'map_title': "SATELLITE"
     },
     'en': {
         'main_title': "THERMAL ANALYSIS SYSTEM",
-        'sub_title': "REGULATORY COMPLIANCE DTR C 3.2/4 - ALGERIE",
-        'location': "GEOGRAPHICAL DATA",
-        'parois': "ENVELOPE SPECIFICATIONS",
-        'dimensions': "STRUCTURAL MEASURES",
+        'sub_title': "COMPLIANCE DTR C 3.2/4",
+        'location': "GEOGRAPHY",
+        'parois': "ENVELOPE",
+        'dimensions': "DIMENSIONS",
         'material': "MATERIAL",
         'thickness': "THICKNESS (cm)",
         'contact': "CONTACT",
-        'calc': "START ANALYSIS",
+        'calc': "ANALYZE",
         'result_u': "U COEFFICIENT",
-        'result_c': "REQUIRED THRESHOLD",
+        'result_c': "THRESHOLD",
         'compliant': "STATUS: COMPLIANT",
         'non_compliant': "STATUS: NON COMPLIANT",
-        'map_title': "SATELLITE SURVEILLANCE"
+        'map_title': "SATELLITE SCAN"
     }
 }
 L = texts[st.session_state.lang]
 
-# --- تصميم الواجهة CSS التقني العصري ---
+# --- تصميم الواجهة CSS ---
+bg_color = "#002d1a" if st.session_state.theme == 'dark' else "#ffffff"
+text_color = "#ffffff" if st.session_state.theme == 'dark' else "#1a1a1a"
+card_bg = "rgba(255, 255, 255, 0.1)" if st.session_state.theme == 'dark' else "#f0f2f6"
+
 st.markdown(f"""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto+Mono:wght@400;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&display=swap');
     
     .stApp {{
-        background-color: #062016; /* أخضر غامق جداً وفخم */
+        background-color: {bg_color};
     }}
 
-    /* العنوان الرئيسي - تصميم مودرن */
-    .hero-section {{
-        background: rgba(255, 255, 255, 0.03);
-        border-left: 10px solid #d21034;
-        border-right: 10px solid #006233;
-        padding: 40px;
+    /* شريط العنوان */
+    .header-box {{
+        background-color: #ffffff;
+        border-top: 8px solid #006233;
+        border-bottom: 8px solid #d21034;
+        padding: 20px;
         text-align: center;
         margin-bottom: 30px;
-        backdrop-filter: blur(10px);
-    }}
-    .hero-section h1 {{ 
-        color: #ffffff !important; 
-        font-family: 'Orbitron', sans-serif;
-        font-size: 32px;
-        margin: 0;
-    }}
-    .hero-section p {{ 
-        color: #00ff88 !important; 
-        font-family: 'Roboto Mono', monospace;
-        letter-spacing: 2px;
-        margin-top: 10px;
-    }}
-
-    /* إطارات الخريطة والبطاقات - No White Frames */
-    .modern-card {{
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        padding: 20px;
         border-radius: 2px;
-        box-shadow: 10px 10px 0px rgba(0,0,0,0.3);
     }}
+    .header-box h1 {{ color: #1a1a1a !important; font-family: 'JetBrains Mono', monospace; font-size: 28px; }}
+    .header-box p {{ color: #006233 !important; font-weight: bold; margin: 0; }}
 
+    /* البطاقات التقنية */
+    .stCodeBlock {{ background: #000 !important; border: 1px solid #00ff88 !important; }}
+    
+    /* النصوص */
+    h4 {{ color: #00ff88 !important; border-left: 5px solid #ffffff; padding-left: 10px; font-family: 'JetBrains Mono'; }}
+    label {{ color: {text_color} !important; font-weight: 900 !important; font-size: 14px !important; }}
+    
+    /* إطار الخريطة */
     .map-frame {{
-        border: 2px solid #ffffff;
-        padding: 5px;
-        background: #000;
-        box-shadow: 0 0 30px rgba(0, 255, 136, 0.2);
-    }}
-
-    /* أزرار اللغات */
-    .lang-btn-group {{
-        display: flex;
-        justify-content: center;
-        gap: 15px;
+        border: 4px solid #ffffff;
+        box-shadow: 10px 10px 0px #d21034;
         margin-bottom: 20px;
     }}
-    
+
+    /* أزرار Sidebar */
+    [data-testid="stSidebar"] {{ background-color: #1a1a1a; }}
     .stButton>button {{
-        background: transparent !important;
-        color: #ffffff !important;
-        border: 1px solid #d21034 !important;
-        font-family: 'Orbitron', sans-serif !important;
+        border-radius: 0px !important;
         font-weight: bold !important;
-        transition: 0.3s ease;
+        text-transform: uppercase;
+        width: 100%;
     }}
-    .stButton>button:hover {{
-        background: #d21034 !important;
-        box-shadow: 0 0 15px #d21034;
-    }}
-
-    /* تعديلات الحقول */
-    label {{ color: #00ff88 !important; font-size: 12px !important; text-transform: uppercase; }}
-    input, select {{ background: #0a2a1d !important; color: white !important; border: 1px solid #006233 !important; }}
     </style>
-""", unsafe_allow_html=True)
-
-# --- بار اللغات العلوي ---
-st.markdown('<div class="lang-btn-group">', unsafe_allow_html=True)
-col_l1, col_l2, col_l3, col_l4, col_l5 = st.columns([2,1,1,1,2])
-with col_l2: st.button("AR", on_click=set_lang, args=('ar',), use_container_width=True)
-with col_l3: st.button("FR", on_click=set_lang, args=('fr',), use_container_width=True)
-with col_l4: st.button("EN", on_click=set_lang, args=('en',), use_container_width=True)
-st.markdown('</div>', unsafe_allow_html=True)
-
-# --- قسم العنوان ---
-st.markdown(f"""
-    <div class="hero-section">
+    
+    <div class="header-box">
         <h1>{L['main_title']}</h1>
         <p>{L['sub_title']}</p>
     </div>
 """, unsafe_allow_html=True)
 
-# --- التخطيط الرئيسي ---
-col_map, col_form = st.columns([1.6, 1], gap="large")
+# --- الجانب الأيسر (Sidebar) ---
+with st.sidebar:
+    st.markdown("### CONFIGURATION")
+    st.divider()
+    st.button("العربية", on_click=set_lang, args=('ar',))
+    st.button("Français", on_click=set_lang, args=('fr',))
+    st.button("English", on_click=set_lang, args=('en',))
+    st.divider()
+    mode_label = "DAY MODE" if st.session_state.theme == 'dark' else "NIGHT MODE"
+    st.button(mode_label, on_click=toggle_theme)
+    st.divider()
+    st.caption("CORE_VERSION: 2.1.4")
 
-with col_form:
+# --- التخطيط الرئيسي ---
+col_map, col_data = st.columns([1.6, 1], gap="large")
+
+with col_data:
     st.markdown(f"#### {L['location']}")
-    with st.container():
+    with st.container(border=True):
         if wilayas_list:
             w_names = [f"{str(w['id']).zfill(2)} - {w['name_ar' if st.session_state.lang=='ar' else 'name']}" for w in wilayas_list]
-            sel_w = st.selectbox("SYSTEM_CORE_ID", w_names)
+            sel_w = st.selectbox("WILAYA", w_names)
             curr_w = next(w for w in wilayas_list if f"{str(w['id']).zfill(2)}" in sel_w)
             zone = curr_w.get('thermal_zone_winter', 'A')
             lat, lon = curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0)
-            st.code(f"LAT: {lat} | LON: {lon} | ZONE: {zone}", language="python")
+            st.code(f"COORD: {lat}, {lon}\nZONE: {zone}", language="python")
 
     st.markdown(f"#### {L['parois']}")
-    with st.container():
+    with st.container(border=True):
         if materials_data:
             m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
             sel_m = st.selectbox(L['material'], m_names)
             curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
             thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
-            rsi_rse = st.selectbox(L['contact'], [0.17, 0.22], format_func=lambda x: "EXTERNAL_SCAN (0.17)" if x==0.17 else "INTERNAL_SCAN (0.22)")
+            rsi_rse = st.selectbox(L['contact'], [0.17, 0.22], format_func=lambda x: "EXTERNAL (0.17)" if x==0.17 else "INTERNAL (0.22)")
 
     if st.button(L['calc'], use_container_width=True):
         u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
@@ -211,16 +192,12 @@ with col_form:
             target_c = ref.get(zone, 1.2)
         
         st.divider()
-        is_ok = u_val <= target_c
-        final_color = "#00ff88" if is_ok else "#ff3333"
-        
         st.metric(L['result_u'], f"{u_val:.4f}")
         st.metric(L['result_c'], f"{target_c}")
-        st.markdown(f"""
-            <div style="border: 2px solid {final_color}; padding: 20px; text-align: center; color: {final_color}; font-weight: bold; background: rgba(0,0,0,0.3);">
-                {L['compliant'] if is_ok else L['non_compliant']}
-            </div>
-        """, unsafe_allow_html=True)
+        
+        is_ok = u_val <= target_c
+        bg = "#006233" if is_ok else "#d21034"
+        st.markdown(f"<div style='background:{bg}; color:white; padding:15px; text-align:center; font-weight:bold; border:2px solid white;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
 with col_map:
     st.markdown(f"#### {L['map_title']}")
@@ -228,12 +205,12 @@ with col_map:
     m = folium.Map(location=[lat, lon], zoom_start=15, 
                    tiles='https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', 
                    attr='Google Satellite Hybrid')
-    folium.CircleMarker([lat, lon], radius=15, color="#d21034", weight=5, fill=True, fill_color="#00ff88").add_to(m)
+    folium.CircleMarker([lat, lon], radius=12, color="#00ff88", fill=True, fill_color="#d21034").add_to(m)
     folium_static(m, width=820, height=560)
     st.markdown('</div>', unsafe_allow_html=True)
 
     st.markdown(f"#### {L['dimensions']}")
-    with st.container():
+    with st.container(border=True):
         d1, d2 = st.columns(2)
-        d1.number_input("H_VAL (m)", 1.0, 50.0, 3.0)
-        d2.number_input("W_VAL (m)", 1.0, 150.0, 10.0)
+        d1.number_input("H (m)", 1.0, 50.0, 3.0)
+        d2.number_input("W (m)", 1.0, 150.0, 10.0)
