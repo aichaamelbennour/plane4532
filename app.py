@@ -1,58 +1,148 @@
 import streamlit as st
 import json
+import os
 
-# إعدادات عامة
+# ==============================
+# إعداد الصفحة
+# ==============================
 st.set_page_config(
-    page_title="منصة التحقق من العزل الحراري | Plateforme d'isolation thermique",
-    layout="centered",
-    initial_sidebar_state="expanded"
+    page_title="DTR Thermal Checker",
+    layout="wide"
 )
 
-# تحميل بيانات الولايات من ملف JSON (موجود بجانب الكود)
-with open("data_communes_algeria.json", "r", encoding="utf-8") as f:
-    communes_data = json.load(f)
+# ==============================
+# تحميل البيانات
+# ==============================
+@st.cache_data
+def load_data():
+    path = "data/data_communes_algeria.json"
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    return {"wilayas": []}
 
-# اختيار اللغة
-lang = st.sidebar.radio("🌐 اختر اللغة | Choisir la langue", ["العربية", "Français"])
+data = load_data()
 
-# الوضع الليلي
-dark_mode = st.sidebar.checkbox("🌙 الوضع الليلي | Mode nuit")
+# استخراج الولايات
+wilayas = [w.get("nom", "غير معروف") for w in data.get("wilayas", [])]
 
+# ==============================
+# Sidebar
+# ==============================
+st.sidebar.title("⚙️ Settings")
+
+lang = st.sidebar.radio("🌐 Language", ["العربية", "Français"])
+dark_mode = st.sidebar.toggle("🌙 Dark Mode", True)
+
+# ==============================
+# Dark Mode احترافي
+# ==============================
 if dark_mode:
-    st.markdown(
-        """
+    st.markdown("""
         <style>
-        body { background-color: #1e1e1e; color: #ffffff; }
+        .stApp {
+            background-color: #0e1117;
+            color: white;
+        }
+        .stButton>button {
+            background-color: #1f77b4;
+            color: white;
+            border-radius: 10px;
+        }
+        .stNumberInput input {
+            background-color: #1c1f26;
+            color: white;
+        }
         </style>
-        """,
-        unsafe_allow_html=True
-    )
+    """, unsafe_allow_html=True)
 
-# واجهة المستخدم
+# ==============================
+# Header
+# ==============================
+st.title("🏗️ DTR Thermal Checker")
+
 if lang == "العربية":
-    st.title("منصة التحقق من العزل الحراري")
-    st.write("أدخل معلومات المبنى للتحقق من مطابقته لمعايير العزل الحراري حسب DTR.")
-
-    wilaya = st.selectbox("اختر الولاية:", list(communes_data.keys()))
-    length = st.number_input("أدخل طول المبنى (متر):", min_value=1.0)
-    width = st.number_input("أدخل عرض المبنى (متر):", min_value=1.0)
-    height = st.number_input("أدخل ارتفاع المبنى (متر):", min_value=1.0)
-
-    if st.button("تحقق"):
-        volume = length * width * height
-        st.success(f"حجم المبنى: {volume:.2f} متر مكعب")
-        st.info("سيتم مقارنة هذا الحجم مع معاملات DTR للتحقق من العزل.")
-
+    st.subheader("منصة حساب العزل الحراري حسب DTR")
 else:
-    st.title("Plateforme de vérification de l'isolation thermique")
-    st.write("Entrez les informations du bâtiment pour vérifier sa conformité aux normes d'isolation thermique selon le DTR.")
+    st.subheader("Plateforme de calcul thermique selon DTR")
 
-    wilaya = st.selectbox("Choisissez la wilaya:", list(communes_data.keys()))
-    length = st.number_input("Entrez la longueur du bâtiment (m):", min_value=1.0)
-    width = st.number_input("Entrez la largeur du bâtiment (m):", min_value=1.0)
-    height = st.number_input("Entrez la hauteur du bâtiment (m):", min_value=1.0)
+# ==============================
+# اختيار الولاية
+# ==============================
+if len(wilayas) == 0:
+    st.warning("⚠️ لم يتم تحميل ملف الولايات")
+    wilaya = "غير معروف"
+else:
+    if lang == "العربية":
+        wilaya = st.selectbox("📍 اختر الولاية", wilayas)
+    else:
+        wilaya = st.selectbox("📍 Choisir la wilaya", wilayas)
 
-    if st.button("Vérifier"):
-        volume = length * width * height
-        st.success(f"Volume du bâtiment: {volume:.2f} m³")
-        st.info("Ce volume sera comparé aux coefficients DTR pour vérifier l'isolation.")
+# ==============================
+# إدخال البيانات
+# ==============================
+st.markdown("## ⚙️ Paramètres")
+
+col1, col2 = st.columns(2)
+
+with col1:
+    if lang == "العربية":
+        length = st.number_input("الطول (m)", value=10.0)
+        width = st.number_input("العرض (m)", value=8.0)
+    else:
+        length = st.number_input("Longueur (m)", value=10.0)
+        width = st.number_input("Largeur (m)", value=8.0)
+
+with col2:
+    if lang == "العربية":
+        height = st.number_input("الارتفاع (m)", value=3.0)
+    else:
+        height = st.number_input("Hauteur (m)", value=3.0)
+
+# ==============================
+# تحديد المنطقة المناخية (بسيط)
+# ==============================
+def get_zone(wilaya):
+    for w in data.get("wilayas", []):
+        if w.get("nom") == wilaya:
+            return w.get("zone", "Inconnue")
+    return "Inconnue"
+
+# ==============================
+# الحساب
+# ==============================
+if lang == "العربية":
+    button = st.button("🚀 احسب")
+else:
+    button = st.button("🚀 Calculer")
+
+if button:
+    zone = get_zone(wilaya)
+
+    volume = length * width * height
+    surface = 2 * (length*width + length*height + width*height)
+
+    # حساب تقريبي (يمكن ربطه لاحقًا بالـ DTR الحقيقي)
+    if zone == "A":
+        coef = 1.2
+    elif zone == "B":
+        coef = 1.4
+    else:
+        coef = 1.6
+
+    Ubat = coef * surface / volume
+
+    st.success("✅ Résultat / النتيجة")
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Zone", zone)
+    col2.metric("Volume", round(volume, 2))
+    col3.metric("Surface", round(surface, 2))
+    col4.metric("Ubat", round(Ubat, 3))
+
+# ==============================
+# Footer
+# ==============================
+st.markdown("---")
+st.caption("DTR C 3.2/4 - Algeria Thermal Regulation")
