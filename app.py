@@ -1,148 +1,198 @@
 import streamlit as st
+import json
+import os
 import folium
 from streamlit_folium import folium_static
-import pandas as pd
 
-# --- إعدادات الصفحة الرسمية ---
-st.set_page_config(page_title="المحلل الحراري DTR الجزائر", layout="wide")
+# --- إعدادات الصفحة ---
+st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="wide")
 
-# --- قاعدة بيانات الولايات والدوائر والبلديات مع التصنيف المناخي ---
-# ملاحظة: المناطق في الجزائر مقسمة إلى A (ساحلية)، B (هضاب)، C (شبه صحراوية)، D (صحراوية)
-ALGERIA_MAP_DATA = {
-    "16 - الجزائر": {
-        "zone": "A", "lat": 36.75, "lon": 3.05,
-        "dairas": {
-            "بوزريعة": ["بوزريعة", "بني مسوس", "دالي إبراهيم", "الأبيار"],
-            "سيدي امحمد": ["الجزائر الوسطى", "سيدي امحمد", "المدنية", "المرادية"],
-            "الدار البيضاء": ["الدار البيضاء", "باب الزوار", "برج الكيفان"]
-        }
-    },
-    "19 - سطيف": {
-        "zone": "B", "lat": 36.19, "lon": 5.41,
-        "dairas": {
-            "سطيف": ["سطيف", "قجال"],
-            "العلمة": ["العلمة", "بلاحي بوعلام", "قلتة زرقاء"],
-            "عين أرنات": ["عين أرنات", "عين عباسة"]
-        }
-    },
-    "01 - أدرار": {
-        "zone": "D", "lat": 27.88, "lon": -0.27,
-        "dairas": {
-            "أدرار": ["أدرار", "بودة", "أولاد أحمد تيمي"],
-            "فنوغيل": ["فنوغيل", "تامتست", "بنهومان"]
-        }
-    },
-    "31 - وهران": {
-        "zone": "A", "lat": 35.69, "lon": -0.63,
-        "dairas": {
-            "وهران": ["وهران"],
-            "بير الجير": ["بير الجير", "حاسي بن عقبة", "حاسي بونيف"]
-        }
-    }
-    # يمكن إضافة باقي الولايات (58 ولاية) بنفس الهيكل
-}
+# --- دالة تحميل البيانات ---
+def load_data(file_name):
+    if os.path.exists(file_name):
+        with open(file_name, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    return None
 
-# --- إدارة اللغات بدون أيقونات ---
+def get_comprehensive_wilayas():
+    base = load_data('data_communes_algeria.json')
+    if not base: return []
+    
+    wilayas = base.get('wilayas', [])
+    zone_map = {}
+    
+    # تحميل المناطق من الملفات (A, B, C)
+    for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
+                           ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
+        data = load_data(z_file)
+        if data:
+            for item in data:
+                if 'id' in item: zone_map[item['id']] = z_name
+    
+    for w in wilayas:
+        w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
+    return wilayas
+
+# تحميل الملفات الأساسية
+wilayas_list = get_comprehensive_wilayas()
+materials_data = load_data('dtr_materiaux.json')
+verification_data = load_data('dtr_verification.json')
+
+# --- إدارة اللغات (إضافة الإنجليزية) ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
 
 texts = {
     'ar': {
-        'title': "نظام التحليل الحراري للمباني (DTR C 3.2/4)",
-        'subtitle': "الجمهورية الجزائرية الديمقراطية الشعبية - المركز الوطني للدراسات والبحث المتكامل في البناء",
-        'loc_header': "تحديد الموقع الإداري",
-        'wilaya': "الولاية", 'daira': "الدائرة", 'commune': "البلدية",
-        'zone_info': "المنطقة المناخية (DTR Zone)",
-        'map_view': "الموقع الجغرافي (معاينة القمر الصناعي)",
+        'title': "المحلل الحراري للمباني (DTR C 3.2/4)",
+        'subtitle': "الجمهورية الجزائرية الديمقراطية الشعبية - CNERIB",
+        'location': "الموقع والظروف المناخية",
+        'parois': "خصائص الجدار (الغلاف المادي)",
+        'dimensions': "أبعاد الهيكل",
+        'material': "المادة الأساسية",
+        'thickness': "سمك المادة (cm)",
+        'contact': "نوع التلامس",
+        'calc': "إجراء التحليل التقني",
+        'result_u': "معامل الانتقال (U)",
+        'result_c': "الحد المرجعي (c)",
+        'compliant': "مطابق للمواصفات",
+        'non_compliant': "غير مطابق - يحتاج عزل",
+        'exterior': "تلامس خارجي مباشر",
+        'unheated': "تلامس مع فضاء غير مدفأ",
+        'map_title': "الموقع الجغرافي (رؤية فضائية)",
         'dir': 'rtl'
     },
     'fr': {
-        'title': "Système d'Analyse Thermique (DTR C 3.2/4)",
-        'subtitle': "RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE - CNERIB",
-        'loc_header': "Localisation Administrative",
-        'wilaya': "Wilaya", 'daira': "Daïra", 'commune': "Commune",
-        'zone_info': "Zone Climatique",
-        'map_view': "Localisation Géographique (Vue Satellite)",
+        'title': "Analyseur Thermique (DTR C 3.2/4)",
+        'subtitle': "République Algérienne Démocratique et Populaire - CNERIB",
+        'location': "Localisation & Climat",
+        'parois': "Caractéristiques de la Paroi",
+        'dimensions': "Dimensions du bâtiment",
+        'material': "Matériau Principal",
+        'thickness': "Épaisseur (cm)",
+        'contact': "Type de Contact",
+        'calc': "Lancer l'Analyse",
+        'result_u': "Coeff. U",
+        'result_c': "Limite (c)",
+        'compliant': "Conforme aux Normes",
+        'non_compliant': "Non Conforme - Isolation requise",
+        'exterior': "Contact extérieur",
+        'unheated': "Local non chauffé",
+        'map_title': "Localisation (Vue Satellite)",
+        'dir': 'ltr'
+    },
+    'en': {
+        'title': "Building Thermal Analyzer (DTR C 3.2/4)",
+        'subtitle': "People's Democratic Republic of Algeria - CNERIB",
+        'location': "Location & Climate Conditions",
+        'parois': "Wall Characteristics",
+        'dimensions': "Building Dimensions",
+        'material': "Primary Material",
+        'thickness': "Thickness (cm)",
+        'contact': "Contact Type",
+        'calc': "Run Technical Analysis",
+        'result_u': "U-Coefficient",
+        'result_c': "Reference Limit (c)",
+        'compliant': "Compliant with Standards",
+        'non_compliant': "Non-Compliant - Needs Insulation",
+        'exterior': "Direct Exterior Contact",
+        'unheated': "Contact with Unheated Space",
+        'map_title': "Geographical Location (Satellite View)",
         'dir': 'ltr'
     }
 }
 
+# شريط جانبي لاختيار اللغة
+with st.sidebar:
+    st.title("🌐 Settings / الإعدادات")
+    lang_choice = st.selectbox("Select Language / اختر اللغة", 
+                               options=["العربية", "Français", "English"], 
+                               index=0 if st.session_state.lang == 'ar' else 1 if st.session_state.lang == 'fr' else 2)
+    
+    if lang_choice == "العربية": st.session_state.lang = 'ar'
+    elif lang_choice == "Français": st.session_state.lang = 'fr'
+    else: st.session_state.lang = 'en'
+
 L = texts[st.session_state.lang]
 
-# --- تصميم الواجهة الرسمي ---
+# --- تصميم CSS مع دعم RTL/LTR ---
 st.markdown(f"""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
-    .stApp {{ direction: {L['dir']}; font-family: 'Cairo', sans-serif; }}
-    .main-header {{
-        background: #006233; color: white; padding: 30px; border-radius: 10px;
-        text-align: center; border-bottom: 5px solid #d21034; margin-bottom: 30px;
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Tajawal:wght@400;700&display=swap');
+    
+    .main {{
+        direction: {L['dir']};
     }}
-    .zone-badge {{
-        background: #f1f1f1; color: #006233; padding: 10px; border-radius: 5px;
-        font-weight: bold; border-right: 5px solid #006233;
+    * {{ font-family: 'Cairo', 'Tajawal', sans-serif; }}
+    
+    .header-box {{
+        background: linear-gradient(90deg, #006233 0%, #008542 100%);
+        color: white !important; padding: 30px; border-radius: 15px;
+        text-align: center; border-bottom: 6px solid #d21034; margin-bottom: 25px;
+    }}
+    .map-frame {{
+        border: 4px solid #ffffff; border-radius: 15px; overflow: hidden;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.2);
     }}
     </style>
-    <div class="main-header">
+    <div class="header-box">
         <h1>{L['title']}</h1>
         <p>{L['subtitle']}</p>
     </div>
 """, unsafe_allow_html=True)
 
-col_map, col_inputs = st.columns([1.4, 1], gap="large")
+# --- توزيع الواجهة ---
+col_map, col_inputs = st.columns([1.2, 1], gap="large")
 
 with col_inputs:
-    st.markdown(f"### {L['loc_header']}")
+    st.markdown(f"### {L['location']}")
     with st.container(border=True):
-        # اختيار الولاية
-        wilayas = list(ALGERIA_MAP_DATA.keys())
-        sel_wilaya = st.selectbox(L['wilaya'], wilayas)
-        
-        # اختيار الدائرة بناءً على الولاية
-        dairas = list(ALGERIA_MAP_DATA[sel_wilaya]["dairas"].keys())
-        sel_daira = st.selectbox(L['daira'], dairas)
-        
-        # اختيار البلدية بناءً على الدائرة
-        communes = ALGERIA_MAP_DATA[sel_wilaya]["dairas"][sel_daira]
-        sel_commune = st.selectbox(L['commune'], communes)
-        
-        # استرجاع البيانات التقنية
-        current_zone = ALGERIA_MAP_DATA[sel_wilaya]["zone"]
-        base_lat = ALGERIA_MAP_DATA[sel_wilaya]["lat"]
-        base_lon = ALGERIA_MAP_DATA[sel_wilaya]["lon"]
+        if wilayas_list:
+            # عرض اسم الولاية حسب اللغة المختارة
+            w_names = [f"{str(w['id']).zfill(2)} - {w['name_ar' if st.session_state.lang == 'ar' else 'name']}" for w in wilayas_list]
+            sel_w_name = st.selectbox("Wilaya", w_names)
+            curr_w = next(w for w in wilayas_list if f"{str(w['id']).zfill(2)}" in sel_w_name)
+            
+            zone = curr_w.get('thermal_zone_winter', 'A')
+            lat, lon = curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0)
+            st.info(f"Zone: **{zone}** | Elevation: **{curr_w.get('elevation', 0)}m**")
 
-        st.markdown(f"""
-            <div class="zone-badge">
-                {L['zone_info']}: {current_zone}
-            </div>
-        """, unsafe_allow_html=True)
-
-    # قسم خصائص الجدار (لإكمال التحليل)
-    st.markdown("### خصائص العناصر الإنشائية")
+    st.markdown(f"### {L['parois']}")
     with st.container(border=True):
-        st.write("أدخل مواصفات الجدار للتحقق من المطابقة")
-        material = st.selectbox("المادة", ["آجر مجوف (Brique)", "خرسانة (Béton)", "حجر (Pierre)"])
-        thickness = st.number_input("السمك (سم)", 5, 50, 20)
+        if materials_data:
+            # يمكن تخصيص أسماء المواد في ملف JSON لاحقاً لتكون بلغات متعددة
+            m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
+            sel_m = st.selectbox(L['material'], m_names)
+            curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
+            thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
+            contact_type = st.radio(L['contact'], [L['exterior'], L['unheated']])
+            rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
+
+    if st.button(L['calc'], use_container_width=True):
+        u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
+        
+        target_c = 1.2
+        if verification_data and 'c_parois_verticales' in verification_data:
+            ref = verification_data['c_parois_verticales'].get('logement_individuel', {})
+            target_c = ref.get(zone, ref.get(zone[0], 1.2))
+
+        st.divider()
+        st.metric(L['result_u'], f"{u_val:.3f} W/m²°C")
+        st.metric(L['result_c'], f"{target_c}")
+        
+        is_ok = u_val <= target_c
+        color = "#006233" if is_ok else "#d21034"
+        st.markdown(f"<div style='background:{color}; color:white; padding:20px; border-radius:10px; text-align:center; font-size:22px; font-weight:bold;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
 with col_map:
-    st.markdown(f"### {L['map_view']}")
+    st.markdown(f"### {L['map_title']}")
+    st.markdown('<div class="map-frame">', unsafe_allow_html=True)
+    m = folium.Map(location=[lat, lon], zoom_start=9, tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr='Esri Satellite')
+    folium.Marker([lat, lon], popup=f"{curr_w['name_ar']} - Zone {zone}", icon=folium.Icon(color='red')).add_to(m)
+    folium_static(m, width=700, height=500)
+    st.markdown('</div>', unsafe_allow_html=True)
     
-    # بناء الخريطة وتوجيهها للبلدية المختارة
-    # نستخدم خرائط Esri Satellite للحصول على تفاصيل البناء
-    m = folium.Map(
-        location=[base_lat, base_lon], 
-        zoom_start=13,
-        tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        attr='Esri Satellite'
-    )
-    
-    # إضافة علامة الموقع
-    folium.Marker(
-        [base_lat, base_lon], 
-        popup=f"{sel_commune} - Zone {current_zone}",
-        tooltip=sel_commune
-    ).add_to(m)
-    
-    folium_static(m, width=800, height=500)
-    
-    # رابط خارجي إضافي للبلدية
-    st.info(f"البلدية: {sel_commune} | الولاية: {sel_wilaya} | المنطقة الحرارية المرجعية: {current_zone}")
+    st.markdown(f"### {L['dimensions']}")
+    with st.container(border=True):
+        c1, c2 = st.columns(2)
+        c1.number_input("H (m)", 1.0, 50.0, 3.0)
+        c2.number_input("W (m)", 1.0, 100.0, 5.0)
