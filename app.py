@@ -3,72 +3,93 @@ import json
 import os
 import pandas as pd
 
-# --- إعدادات الصفحة ---
+# --- Page Settings ---
 st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="wide")
 
-# --- دالة تحميل البيانات ---
+# --- Data Loading Function ---
 def load_data(file_name):
     if os.path.exists(file_name):
         with open(file_name, 'r', encoding='utf-8') as f:
             return json.load(f)
     return None
 
-# تحميل الملفات
+# Load Files
 wilayas_data = load_data('data_communes_algeria.json')
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 coeffs_data = load_data('dtr_coefficients.json')
 
-# --- إدارة اللغات ---
+# --- Language Management ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
-def switch_lang(): st.session_state.lang = 'fr' if st.session_state.lang == 'ar' else 'ar'
+
+def set_lang(lang_code):
+    st.session_state.lang = lang_code
 
 texts = {
     'ar': {
         'title': "المحلل الحراري للمباني (DTR C 3.2/4)",
-        'lang_btn': "Version Française",
-        'location': "📍 الموقع والظروف المناخية",
-        'parois': "🧱 خصائص الجدار (الغلاف المادي)",
-        'dimensions': "📏 أبعاد الهيكل",
+        'subtitle': "الجمهورية الجزائرية الديمقراطية الشعبية - CNERIB",
+        'location': "الموقع والظروف المناخية",
+        'parois': "خصائص الجدار (الغلاف المادي)",
+        'dimensions': "أبعاد الهيكل",
         'material': "المادة الأساسية",
         'thickness': "سمك المادة (cm)",
         'contact': "نوع التلامس",
         'calc': "إجراء التحليل التقني",
         'result_u': "معامل الانتقال (U)",
         'result_c': "الحد المرجعي (c)",
-        'compliant': "✅ مطابق للمواصفات",
-        'non_compliant': "❌ غير مطابق - يحتاج عزل",
+        'compliant': "مطابق للمواصفات",
+        'non_compliant': "غير مطابق - يحتاج عزل",
         'exterior': "تلامس خارجي مباشر",
-        'unheated': "تلامس مع فضاء غير مدفأ"
+        'unheated': "تلامس مع فضاء غير مدفأ",
+        'details': "تفاصيل الحساب"
     },
     'fr': {
         'title': "Analyseur Thermique (DTR C 3.2/4)",
-        'lang_btn': "النسخة العربية",
-        'location': "📍 Localisation & Climat",
-        'parois': "🧱 Caractéristiques de la Paroi",
-        'dimensions': "📏 Dimensions",
+        'subtitle': "République Algérienne Démocratique et Populaire - CNERIB",
+        'location': "Localisation & Climat",
+        'parois': "Caractéristiques de la Paroi",
+        'dimensions': "Dimensions",
         'material': "Matériau Principal",
         'thickness': "Épaisseur (cm)",
         'contact': "Type de Contact",
         'calc': "Lancer l'Analyse",
         'result_u': "Coeff. U",
         'result_c': "Limite (c)",
-        'compliant': "✅ Conforme",
-        'non_compliant': "❌ Non Conforme",
+        'compliant': "Conforme aux Normes",
+        'non_compliant': "Non Conforme - Isolation requise",
         'exterior': "Contact extérieur",
-        'unheated': "Local non chauffé"
+        'unheated': "Local non chauffé",
+        'details': "Détails des calculs"
+    },
+    'en': {
+        'title': "Building Thermal Analyzer (DTR C 3.2/4)",
+        'subtitle': "People's Democratic Republic of Algeria - CNERIB",
+        'location': "Location & Climate",
+        'parois': "Wall Characteristics",
+        'dimensions': "Structure Dimensions",
+        'material': "Primary Material",
+        'thickness': "Thickness (cm)",
+        'contact': "Contact Type",
+        'calc': "Run Technical Analysis",
+        'result_u': "U-Value",
+        'result_c': "Limit (c)",
+        'compliant': "Compliant with Standards",
+        'non_compliant': "Non-Compliant - Insulation Needed",
+        'exterior': "Direct exterior contact",
+        'unheated': "Unheated space contact",
+        'details': "Calculation Details"
     }
 }
 L = texts[st.session_state.lang]
 
-# --- CSS متطور يدعم الوضع الليلي تلقائياً ---
+# --- CSS for Night Mode & Professional Look ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
     
     * {{ font-family: 'Tajawal', sans-serif; }}
 
-    /* ترويسة الصفحة - ثابتة الألوان */
     .header-box {{
         background: linear-gradient(90deg, #006233 0%, #008542 100%);
         color: white !important;
@@ -81,10 +102,8 @@ st.markdown(f"""
     .header-box h1 {{ color: white !important; margin: 0; }}
     .header-box p {{ color: #eeeeee !important; margin: 5px 0 0 0; opacity: 0.9; }}
 
-    /* تحسين البطاقات لتناسب الوضعين */
     div[data-testid="stMetricValue"] {{ font-size: 1.8rem !important; }}
     
-    /* تخصيص الأزرار */
     .stButton>button {{
         background-color: #006233 !important;
         color: white !important;
@@ -96,29 +115,25 @@ st.markdown(f"""
     .stButton>button:hover {{
         background-color: #d21034 !important;
     }}
-    
-    /* إطارات الحاويات */
-    .section-container {{
-        padding: 20px;
-        border-radius: 12px;
-        border: 1px solid rgba(128, 128, 128, 0.2);
-        background-color: rgba(128, 128, 128, 0.05);
-        margin-bottom: 20px;
-    }}
     </style>
     
     <div class="header-box">
         <h1>{L['title']}</h1>
-        <p>الجمهورية الجزائرية الديمقراطية الشعبية - CNERIB</p>
+        <p>{L['subtitle']}</p>
     </div>
 """, unsafe_allow_html=True)
 
-# --- واجهة المستخدم ---
+# --- Sidebar Language Switcher ---
 with st.sidebar:
-    st.button(L['lang_btn'], on_click=switch_lang, use_container_width=True)
+    st.write("Language / اللغة")
+    c1, c2, c3 = st.columns(3)
+    with c1: st.button("AR", on_click=set_lang, args=('ar',), use_container_width=True)
+    with c2: st.button("FR", on_click=set_lang, args=('fr',), use_container_width=True)
+    with c3: st.button("EN", on_click=set_lang, args=('en',), use_container_width=True)
     st.divider()
     st.caption("DTR C 3.2/4 Edition 2016")
 
+# --- UI Layout ---
 col1, col2 = st.columns([1, 2], gap="medium")
 
 with col1:
@@ -130,7 +145,7 @@ with col1:
             curr_w = next(w for w in wilayas_data['wilayas'] if w['name' + ('_ar' if st.session_state.lang == 'ar' else '')] == sel_w)
             zone = curr_w.get('thermal_zone_winter', 'A')
             alt = curr_w.get('elevation', 0)
-            st.info(f"المنطقة: **{zone}** | الارتفاع: **{alt}م**")
+            st.info(f"Zone: **{zone}** | Elevation: **{alt}m**")
 
     st.markdown(f"### {L['dimensions']}")
     with st.container(border=True):
@@ -151,28 +166,24 @@ with col2:
         
         with c_right:
             contact_type = st.radio(L['contact'], [L['exterior'], L['unheated']])
-            # معامل التبادل السطحي
             rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
             st.caption(f"Rsi+Rse = {rsi_rse}")
 
     st.markdown("<br>", unsafe_allow_html=True)
     if st.button(L['calc'], use_container_width=True):
-        # 1. الحساب التقني
         lambda_val = curr_m['conductivite_thermique_W_mC']
         r_material = (thick / 100) / lambda_val
         u_total = 1 / (r_material + rsi_rse)
         
-        # 2. جلب المرجع
         target_c = 1.2
         if verification_data and 'c_parois_verticales' in verification_data:
             ref_dict = verification_data['c_parois_verticales'].get('logement_individuel', {})
             target_c = ref_dict.get(zone, 1.2)
 
-        # 3. عرض النتائج
         st.divider()
         res_col1, res_col2 = st.columns(2)
         with res_col1:
-            st.metric(L['result_u'], f"{u_total:.3f}", delta_color="inverse")
+            st.metric(L['result_u'], f"{u_total:.3f}")
         with res_col2:
             st.metric(L['result_c'], f"{target_c}")
         
@@ -185,7 +196,6 @@ with col2:
             </div>
         """, unsafe_allow_html=True)
 
-        # تفاصيل إضافية في الأسفل
-        with st.expander("Détails des calculs / تفاصيل الحساب"):
-            st.write(f"Resistance (R): {r_material:.4f} m².°C/W")
-            st.write(f"Conductivité (λ): {lambda_val} W/m.°C")
+        with st.expander(f"{L['details']}"):
+            st.write(f"Resistance (R): {r_material:.4f} m2.C/W")
+            st.write(f"Conductivity (lambda): {lambda_val} W/m.C")
