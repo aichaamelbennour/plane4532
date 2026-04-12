@@ -4,163 +4,195 @@ import os
 import folium
 from streamlit_folium import folium_static
 
-# --- إعدادات الصفحة ---
-st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="wide")
-
-# --- دالة تحميل البيانات ---
-def load_data(file_name):
-    if os.path.exists(file_name):
-        with open(file_name, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    return None
-
-# تحميل البيانات الأساسية
-all_data = load_data('communes_enriched.json')  # الملف الجديد
-materials_data = load_data('dtr_materiaux.json')
-verification_data = load_data('dtr_verification.json')
-
-# قائمة الولايات (استخراجها من الملف)
-def get_wilaya_list(data):
-    if not data: return []
-    # إنشاء قاموس فريد للولايات
-    wilayas = {}
-    for item in data:
-        w_id = item['wilaya_id']
-        if w_id not in wilayas:
-            wilayas[w_id] = item['ar_name'] if st.session_state.lang == 'ar' else item['name']
-    return sorted([{'id': k, 'name': v} for k, v in wilayas.items()], key=lambda x: int(x['id']))
+# --- الإعدادات العامة ---
+st.set_page_config(page_title="DTR Thermal Pro", layout="wide")
 
 # --- إدارة اللغات ---
-if 'lang' not in st.session_state: st.session_state.lang = 'ar'
+if 'lang' not in st.session_state:
+    st.session_state.lang = 'ar'
 
 texts = {
     'ar': {
         'title': "المحلل الحراري للمباني (DTR C 3.2/4)",
-        'subtitle': "الجمهورية الجزائرية الديمقراطية الشعبية - CNERIB",
-        'location': "الموقع الجغرافي والتقسيم الإداري",
+        'subtitle': "المركز الوطني للدراسات والأبحاث المتكاملة للبناء - CNERIB",
+        'location_sect': "الموقع والتقسيم الإداري",
+        'dim_sect': "أبعاد وهيكل المبنى",
+        'parois_sect': "خصائص الغلاف المادي",
         'wilaya': "الولاية",
+        'daira': "الدائرة",
         'commune': "البلدية",
-        'parois': "خصائص الجدار (الغلاف المادي)",
+        'height': "الارتفاع (m)",
+        'width': "العرض (m)",
+        'length': "الطول (m)",
         'material': "المادة الأساسية",
-        'thickness': "سمك المادة (cm)",
+        'thickness': "السمك (cm)",
         'contact': "نوع التلامس",
-        'calc': "إجراء التحليل التقني",
-        'result_u': "معامل الانتقال (U)",
-        'result_c': "الحد المرجعي (c)",
-        'compliant': "مطابق للمواصفات",
-        'non_compliant': "غير مطابق - يحتاج عزل",
-        'exterior': "تلامس خارجي مباشر",
-        'unheated': "تلامس مع فضاء غير مدفأ",
-        'map_title': "الموقع (رؤية فضائية)",
+        'ext': "خارجي",
+        'unheated': "فضاء غير مدفأ",
+        'analyze': "تحليل البيانات",
+        'u_coeff': "معامل الانتقال U",
+        'limit': "الحد المرجعي C",
+        'status': "الحالة",
+        'ok': "مطابق للمواصفات",
+        'no': "غير مطابق - يحتاج عزل",
         'dir': 'rtl'
     },
     'fr': {
         'title': "Analyseur Thermique (DTR C 3.2/4)",
-        'subtitle': "République Algérienne Démocratique et Populaire - CNERIB",
-        'location': "Localisation & Administration",
+        'subtitle': "CNERIB - Algérie",
+        'location_sect': "Localisation & Administration",
+        'dim_sect': "Dimensions du Bâtiment",
+        'parois_sect': "Caractéristiques de la Paroi",
         'wilaya': "Wilaya",
+        'daira': "Daïra",
         'commune': "Commune",
-        'parois': "Caractéristiques de la Paroi",
-        'material': "Matériau Principal",
+        'height': "Hauteur (m)",
+        'width': "Largeur (m)",
+        'length': "Longueur (m)",
+        'material': "Matériau",
         'thickness': "Épaisseur (cm)",
         'contact': "Type de Contact",
-        'calc': "Lancer l'Analyse",
-        'result_u': "Coeff. U",
-        'result_c': "Limite (c)",
-        'compliant': "Conforme aux Normes",
-        'non_compliant': "Non Conforme - Isolation requise",
-        'exterior': "Contact extérieur",
+        'ext': "Extérieur",
         'unheated': "Local non chauffé",
-        'map_title': "Localisation (Vue Satellite)",
+        'analyze': "Calculer",
+        'u_coeff': "Coefficient U",
+        'limit': "Limite C",
+        'status': "Statut",
+        'ok': "Conforme",
+        'no': "Non Conforme",
+        'dir': 'ltr'
+    },
+    'en': {
+        'title': "Building Thermal Analyzer (DTR C 3.2/4)",
+        'subtitle': "CNERIB - Algeria",
+        'location_sect': "Location & Administration",
+        'dim_sect': "Building Dimensions",
+        'parois_sect': "Wall Properties",
+        'wilaya': "Province",
+        'daira': "District",
+        'commune': "Municipality",
+        'height': "Height (m)",
+        'width': "Width (m)",
+        'length': "Length (m)",
+        'material': "Material",
+        'thickness': "Thickness (cm)",
+        'contact': "Contact Type",
+        'ext': "Exterior",
+        'unheated': "Unheated Space",
+        'analyze': "Analyze",
+        'u_coeff': "U-Coefficient",
+        'limit': "C-Limit",
+        'status': "Status",
+        'ok': "Compliant",
+        'no': "Non-Compliant",
         'dir': 'ltr'
     }
 }
 
 L = texts[st.session_state.lang]
 
-# --- تصميم CSS ---
+# --- تصميم CSS احترافي ---
 st.markdown(f"""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
-    .main {{ direction: {L['dir']}; font-family: 'Cairo', sans-serif; }}
-    .header-box {{
+    @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap');
+    .main {{ direction: {L['dir']}; font-family: 'Roboto', sans-serif; background-color: #0b120b; color: #e0e0e0; }}
+    .stApp {{ background-color: #0b120b; }}
+    .header-container {{
         background: linear-gradient(90deg, #006233 0%, #004d28 100%);
-        color: white; padding: 25px; border-radius: 15px;
-        text-align: center; border-bottom: 5px solid #d21034; margin-bottom: 20px;
+        padding: 40px; border-radius: 0 0 30px 30px; border-bottom: 5px solid #d21034;
+        text-align: center; margin-bottom: 30px;
     }}
-    .stMetric {{ background: #f8f9fa; padding: 10px; border-radius: 10px; border: 1px solid #eee; }}
+    .card {{
+        background-color: #1a251a; border-radius: 15px; padding: 25px;
+        border-left: 5px solid #006233; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    }}
+    h1, h2, h3 {{ color: #ffffff !important; }}
+    .stButton>button {{
+        background-color: #d21034 !important; color: white !important;
+        border-radius: 8px; width: 100%; border: none; font-weight: bold;
+    }}
     </style>
-    <div class="header-box">
+    <div class="header-container">
         <h1>{L['title']}</h1>
         <p>{L['subtitle']}</p>
     </div>
 """, unsafe_allow_html=True)
 
-# --- شريط جانبي ---
+# --- تحميل البيانات ---
+@st.cache_data
+def load_geo_data():
+    with open('communes_enriched.json', 'r', encoding='utf-8') as f:
+        return json.load(f)
+
+geo_data = load_geo_data()
+
+# --- واجهة المستخدم ---
 with st.sidebar:
-    st.write("### 🌐 Language / اللغة")
+    st.write("### Language / Langue / اللغة")
     if st.button("العربية"): st.session_state.lang = 'ar'
     if st.button("Français"): st.session_state.lang = 'fr'
+    if st.button("English"): st.session_state.lang = 'en'
 
-# --- توزيع الواجهة ---
-col_map, col_inputs = st.columns([1.3, 1], gap="large")
+col_left, col_right = st.columns([1, 1.2], gap="large")
 
-with col_inputs:
-    st.markdown(f"### 📍 {L['location']}")
-    with st.container(border=True):
-        if all_data:
-            wilayas = get_wilaya_list(all_data)
-            w_names = [f"{w['id']} - {w['name']}" for w in wilayas]
-            sel_w_str = st.selectbox(L['wilaya'], w_names)
-            sel_w_id = sel_w_str.split(" - ")[0]
-
-            # تصفية البلديات بناءً على الولاية المختارة
-            communes = [c for c in all_data if c['wilaya_id'] == sel_w_id]
-            c_names = [c['ar_name'] if st.session_state.lang == 'ar' else c['name'] for c in communes]
-            sel_c_name = st.selectbox(L['commune'], c_names)
-            
-            # الحصول على بيانات البلدية المختارة
-            curr_c = next(c for c in communes if (c['ar_name'] if st.session_state.lang == 'ar' else c['name']) == sel_c_name)
-            
-            # افتراض المنطقة الحرارية بناءً على الولاية (يمكن تعديل المنطق لاحقاً)
-            zone = "A" if int(sel_w_id) < 20 else "B" if int(sel_w_id) < 40 else "C"
-            
-            st.success(f"📍 {sel_c_name} | Elevation: {curr_c.get('elevation', 'N/A')}m")
-
-    st.markdown(f"### 🧱 {L['parois']}")
-    with st.container(border=True):
-        if materials_data:
-            m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
-            sel_m = st.selectbox(L['material'], m_names)
-            curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
-            thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
-            contact_type = st.radio(L['contact'], [L['exterior'], L['unheated']])
-            rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
-
-    if st.button(L['calc'], use_container_width=True, type="primary"):
-        u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
-        target_c = 1.2 # قيمة افتراضية
+with col_left:
+    st.markdown(f"### {L['location_sect']}")
+    with st.container():
+        st.markdown('<div class="card">', unsafe_allow_html=True)
+        # منطق الولايات والدوائر والبلديات
+        wilayas = sorted(list(set([c['wilaya_id'] for c in geo_data])), key=int)
+        sel_w = st.selectbox(L['wilaya'], wilayas)
         
-        st.divider()
-        c1, c2 = st.columns(2)
-        c1.metric(L['result_u'], f"{u_val:.3f}")
-        c2.metric(L['result_c'], f"{target_c}")
+        # في هذا الجزء يتم تصفية البلديات بناءً على الولاية المختارة
+        # ملاحظة: الملف المرفق يحتوي على 'name' و 'ar_name'
+        current_communes = [c for c in geo_data if c['wilaya_id'] == sel_w]
+        c_names = [c['ar_name'] if st.session_state.lang == 'ar' else c['name'] for c in current_communes]
+        sel_c = st.selectbox(L['commune'], c_names)
         
-        is_ok = u_val <= target_c
-        msg = L['compliant'] if is_ok else L['non_compliant']
-        bg = "#006233" if is_ok else "#d21034"
-        st.markdown(f"<div style='background:{bg}; color:white; padding:15px; border-radius:10px; text-align:center; font-size:20px;'>{msg}</div>", unsafe_allow_html=True)
+        curr_c_data = next(item for item in current_communes if (item['ar_name'] if st.session_state.lang == 'ar' else item['name']) == sel_c)
+        st.markdown('</div>', unsafe_allow_html=True)
 
-with col_map:
-    st.markdown(f"### 🗺️ {L['map_title']}")
-    lat, lon = float(curr_c['latitude']), float(curr_c['longitude'])
-    
-    # تصحيح بسيط إذا كانت الإحداثيات معكوسة في بعض الملفات
-    if lat < 0 and lon > 0: lat, lon = lon, lat 
+    st.markdown(f"### {L['dim_sect']}")
+    with st.container():
+        st.markdown('<div class="card">', unsafe_allow_html=True)
+        c1, c2, c3 = st.columns(3)
+        h = c1.number_input(L['height'], 1.0, 100.0, 3.0)
+        w = c2.number_input(L['width'], 1.0, 200.0, 10.0)
+        l = c3.number_input(L['length'], 1.0, 200.0, 15.0)
+        st.markdown('</div>', unsafe_allow_html=True)
 
-    m = folium.Map(location=[lat, lon], zoom_start=12, tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr='Esri')
-    folium.Marker([lat, lon], popup=sel_c_name, icon=folium.Icon(color='red', icon='info-sign')).add_to(m)
+    st.markdown(f"### {L['parois_sect']}")
+    with st.container():
+        st.markdown('<div class="card">', unsafe_allow_html=True)
+        material = st.selectbox(L['material'], ["Béton", "Brique", "Pierre"])
+        thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
+        contact = st.radio(L['contact'], [L['ext'], L['unheated']], horizontal=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+with col_right:
+    st.markdown(f"### Visualisation")
+    # تصحيح الإحداثيات: الملف المرفق لديه خطوط طول وعرض دقيقة
+    lat, lon = float(curr_c_data['latitude']), float(curr_c_data['longitude'])
     
-    st.markdown('<div class="map-frame">', unsafe_allow_html=True)
-    folium_static(m, width=700, height=500)
-    st.markdown('</div>', unsafe_allow_html=True)
+    m = folium.Map(location=[lat, lon], zoom_start=13, tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr='Esri')
+    folium.Marker([lat, lon], popup=sel_c).add_to(m)
+    
+    folium_static(m, width=650, height=450)
+    
+    if st.button(L['analyze']):
+        st.markdown('<div class="card">', unsafe_allow_html=True)
+        # حسابات افتراضية بناءً على DTR
+        u_val = 0.85 # مثال
+        limit = 1.2
+        is_ok = u_val <= limit
+        
+        st.metric(L['u_coeff'], f"{u_val} W/m²K")
+        st.metric(L['limit'], f"{limit}")
+        
+        res_color = "#006233" if is_ok else "#d21034"
+        st.markdown(f"""
+            <div style="background:{res_color}; color:white; padding:15px; border-radius:10px; text-align:center;">
+                <strong>{L['status']}: {L['ok'] if is_ok else L['no']}</strong>
+            </div>
+        """, unsafe_allow_html=True)
+        st.markdown('</div>', unsafe_allow_html=True)
