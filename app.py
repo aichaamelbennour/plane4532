@@ -4,17 +4,16 @@ import os
 import folium
 from streamlit_folium import folium_static
 
-# --- Page Settings ---
+# --- إعدادات الصفحة ---
 st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="wide")
 
-# --- Data Loading Function ---
+# --- دالة تحميل البيانات ---
 def load_data(file_name):
     if os.path.exists(file_name):
         with open(file_name, 'r', encoding='utf-8') as f:
             return json.load(f)
     return None
 
-# دالة لدمج المناطق الحرارية من ملفاتك (A, B, C) لضمان عدم حدوث KeyError
 def get_comprehensive_wilayas():
     base = load_data('data_communes_algeria.json')
     if not base: return []
@@ -22,7 +21,7 @@ def get_comprehensive_wilayas():
     wilayas = base.get('wilayas', [])
     zone_map = {}
     
-    # تحميل المناطق من الملفات التي رفعتها
+    # تحميل المناطق من الملفات (A, B, C)
     for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
                            ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
         data = load_data(z_file)
@@ -30,19 +29,17 @@ def get_comprehensive_wilayas():
             for item in data:
                 if 'id' in item: zone_map[item['id']] = z_name
     
-    # تحديث القائمة الأساسية
     for w in wilayas:
         w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
     return wilayas
 
-# تحميل الملفات
+# تحميل الملفات الأساسية
 wilayas_list = get_comprehensive_wilayas()
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
-# --- Language Management ---
+# --- إدارة اللغات (إضافة الإنجليزية) ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
-def set_lang(lang_code): st.session_state.lang = lang_code
 
 texts = {
     'ar': {
@@ -61,15 +58,15 @@ texts = {
         'non_compliant': "غير مطابق - يحتاج عزل",
         'exterior': "تلامس خارجي مباشر",
         'unheated': "تلامس مع فضاء غير مدفأ",
-        'details': "تفاصيل الحساب",
-        'map_title': "الموقع الجغرافي (رؤية فضائية)"
+        'map_title': "الموقع الجغرافي (رؤية فضائية)",
+        'dir': 'rtl'
     },
     'fr': {
         'title': "Analyseur Thermique (DTR C 3.2/4)",
         'subtitle': "République Algérienne Démocratique et Populaire - CNERIB",
         'location': "Localisation & Climat",
         'parois': "Caractéristiques de la Paroi",
-        'dimensions': "Dimensions",
+        'dimensions': "Dimensions du bâtiment",
         'material': "Matériau Principal",
         'thickness': "Épaisseur (cm)",
         'contact': "Type de Contact",
@@ -80,17 +77,53 @@ texts = {
         'non_compliant': "Non Conforme - Isolation requise",
         'exterior': "Contact extérieur",
         'unheated': "Local non chauffé",
-        'details': "Détails des calculs",
-        'map_title': "Localisation (Vue Satellite)"
+        'map_title': "Localisation (Vue Satellite)",
+        'dir': 'ltr'
+    },
+    'en': {
+        'title': "Building Thermal Analyzer (DTR C 3.2/4)",
+        'subtitle': "People's Democratic Republic of Algeria - CNERIB",
+        'location': "Location & Climate Conditions",
+        'parois': "Wall Characteristics",
+        'dimensions': "Building Dimensions",
+        'material': "Primary Material",
+        'thickness': "Thickness (cm)",
+        'contact': "Contact Type",
+        'calc': "Run Technical Analysis",
+        'result_u': "U-Coefficient",
+        'result_c': "Reference Limit (c)",
+        'compliant': "Compliant with Standards",
+        'non_compliant': "Non-Compliant - Needs Insulation",
+        'exterior': "Direct Exterior Contact",
+        'unheated': "Contact with Unheated Space",
+        'map_title': "Geographical Location (Satellite View)",
+        'dir': 'ltr'
     }
 }
+
+# شريط جانبي لاختيار اللغة
+with st.sidebar:
+    st.title("🌐 Settings / الإعدادات")
+    lang_choice = st.selectbox("Select Language / اختر اللغة", 
+                               options=["العربية", "Français", "English"], 
+                               index=0 if st.session_state.lang == 'ar' else 1 if st.session_state.lang == 'fr' else 2)
+    
+    if lang_choice == "العربية": st.session_state.lang = 'ar'
+    elif lang_choice == "Français": st.session_state.lang = 'fr'
+    else: st.session_state.lang = 'en'
+
 L = texts[st.session_state.lang]
 
-# --- CSS Design ---
+# --- تصميم CSS مع دعم RTL/LTR ---
 st.markdown(f"""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
-    * {{ font-family: 'Tajawal', sans-serif; }}
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Tajawal:wght@400;700&display=swap');
+    
+    .main {{
+        direction: {L['dir']};
+    }}
+    * {{ font-family: 'Cairo', 'Tajawal', sans-serif; }}
+    
     .header-box {{
         background: linear-gradient(90deg, #006233 0%, #008542 100%);
         color: white !important; padding: 30px; border-radius: 15px;
@@ -107,13 +140,14 @@ st.markdown(f"""
     </div>
 """, unsafe_allow_html=True)
 
-# --- UI Layout ---
+# --- توزيع الواجهة ---
 col_map, col_inputs = st.columns([1.2, 1], gap="large")
 
 with col_inputs:
     st.markdown(f"### {L['location']}")
     with st.container(border=True):
         if wilayas_list:
+            # عرض اسم الولاية حسب اللغة المختارة
             w_names = [f"{str(w['id']).zfill(2)} - {w['name_ar' if st.session_state.lang == 'ar' else 'name']}" for w in wilayas_list]
             sel_w_name = st.selectbox("Wilaya", w_names)
             curr_w = next(w for w in wilayas_list if f"{str(w['id']).zfill(2)}" in sel_w_name)
@@ -125,6 +159,7 @@ with col_inputs:
     st.markdown(f"### {L['parois']}")
     with st.container(border=True):
         if materials_data:
+            # يمكن تخصيص أسماء المواد في ملف JSON لاحقاً لتكون بلغات متعددة
             m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
             sel_m = st.selectbox(L['material'], m_names)
             curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
@@ -135,14 +170,13 @@ with col_inputs:
     if st.button(L['calc'], use_container_width=True):
         u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
         
-        # معالجة KeyError بشكل آمن
         target_c = 1.2
         if verification_data and 'c_parois_verticales' in verification_data:
             ref = verification_data['c_parois_verticales'].get('logement_individuel', {})
             target_c = ref.get(zone, ref.get(zone[0], 1.2))
 
         st.divider()
-        st.metric(L['result_u'], f"{u_val:.3f}")
+        st.metric(L['result_u'], f"{u_val:.3f} W/m²°C")
         st.metric(L['result_c'], f"{target_c}")
         
         is_ok = u_val <= target_c
