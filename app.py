@@ -5,7 +5,7 @@ import folium
 from streamlit_folium import folium_static
 
 # --- إعدادات الصفحة ---
-st.set_page_config(page_title="DTR Thermal Pro 69", page_icon="🇩🇿", layout="wide")
+st.set_page_config(page_title="DTR Thermal Pro 69", layout="wide")
 
 # --- دالة تحميل البيانات ودمج المناطق ---
 def load_data(file_name):
@@ -19,7 +19,6 @@ def get_comprehensive_wilayas():
     if not base: return []
     wilayas = base.get('wilayas', [])
     zone_map = {}
-    # دمج المناطق من الملفات المرفوعة (A, A1, B, C)
     for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
                            ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
         data = load_data(z_file)
@@ -52,9 +51,9 @@ texts = {
         'calc': "بدء المعالجة التقنية",
         'result_u': "معامل الانتقال الحراري (U)",
         'result_c': "العتبة المرجعية (c)",
-        'compliant': "مطابق للمعايير التقنية ✅",
-        'non_compliant': "غير مطابق - يتطلب عزل إضافي ❌",
-        'map_title': "المسح الفضائي للموقع"
+        'compliant': "مطابق للمعايير التقنية",
+        'non_compliant': "غير مطابق - يتطلب عزل إضافي",
+        'map_title': "تحليل الموقع عبر خرائط جوجل"
     },
     'fr': {
         'main_title': "Système d'Analyse Thermique et Énergétique",
@@ -68,9 +67,9 @@ texts = {
         'calc': "Lancer le Traitement",
         'result_u': "Coefficient de Transfert (U)",
         'result_c': "Seuil de Référence (c)",
-        'compliant': "Conforme aux Normes ✅",
-        'non_compliant': "Non Conforme - Isolation Requise ❌",
-        'map_title': "Scan Satellite du Site"
+        'compliant': "Conforme aux Normes",
+        'non_compliant': "Non Conforme - Isolation Requise",
+        'map_title': "Analyse du Site via Google Maps"
     },
     'en': {
         'main_title': "Building Thermal & Energy Analysis System",
@@ -84,14 +83,14 @@ texts = {
         'calc': "Execute Technical Processing",
         'result_u': "Transfer Coefficient (U)",
         'result_c': "Reference Threshold (c)",
-        'compliant': "Technically Compliant ✅",
-        'non_compliant': "Non-Compliant - Reinforcement Needed ❌",
-        'map_title': "Site Satellite Analysis"
+        'compliant': "Technically Compliant",
+        'non_compliant': "Non-Compliant - Reinforcement Needed",
+        'map_title': "Google Maps Site Analysis"
     }
 }
 L = texts[st.session_state.lang]
 
-# --- التصميم البصري (أخضر، أحمر، أبيض) ---
+# --- التصميم البصري (أخضر، أحمر، أبيض) بدون إيموجي ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;500;700&display=swap');
@@ -121,9 +120,9 @@ st.markdown(f"""
     </div>
 """, unsafe_allow_html=True)
 
-# --- القائمة الجانبية للغات ---
+# --- القائمة الجانبية ---
 with st.sidebar:
-    st.write("🌍 Selection de la Langue / Language Selection")
+    st.write("Selection de la Langue / Language Selection")
     c1, c2, c3 = st.columns(3)
     with c1: st.button("AR", on_click=set_lang, args=('ar',), use_container_width=True)
     with c2: st.button("FR", on_click=set_lang, args=('fr',), use_container_width=True)
@@ -135,7 +134,7 @@ with st.sidebar:
 col_left, col_right = st.columns([1.3, 1], gap="large")
 
 with col_right:
-    st.markdown(f"### 📍 {L['location']}")
+    st.markdown(f"### {L['location']}")
     with st.container(border=True):
         if wilayas_list:
             w_names = [f"{str(w['id']).zfill(2)} - {w['name_ar' if st.session_state.lang=='ar' else 'name']}" for w in wilayas_list]
@@ -143,9 +142,9 @@ with col_right:
             curr_w = next(w for w in wilayas_list if f"{str(w['id']).zfill(2)}" in sel_w_name)
             zone = curr_w.get('thermal_zone_winter', 'A')
             lat, lon = curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0)
-            st.info(f"Analyzed Zone: **{zone}** | Elevation: **{curr_w.get('elevation', 0)}m**")
+            st.info(f"Analyzed Zone: {zone} | Elevation: {curr_w.get('elevation', 0)}m")
 
-    st.markdown(f"### 🔬 {L['parois']}")
+    st.markdown(f"### {L['parois']}")
     with st.container(border=True):
         if materials_data:
             m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
@@ -153,7 +152,7 @@ with col_right:
             curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
             thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
             rsi_rse = st.selectbox(L['contact'], [0.17, 0.22], 
-                                   format_func=lambda x: "Contact Extérieur (0.17)" if x==0.17 else "Local Non Chauffé (0.22)")
+                                   format_func=lambda x: "Contact Exterieur (0.17)" if x==0.17 else "Local Non Chauffe (0.22)")
 
     if st.button(L['calc'], use_container_width=True):
         u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
@@ -163,25 +162,25 @@ with col_right:
             target_c = ref.get(zone, 1.2)
         
         st.divider()
-        st.metric(L['result_u'], f"{u_val:.3f} W/m².K")
-        st.metric(L['result_c'], f"{target_c} W/m².K")
+        st.metric(L['result_u'], f"{u_val:.3f} W/m2.K")
+        st.metric(L['result_c'], f"{target_c} W/m2.K")
         
         is_ok = u_val <= target_c
         color = "#006233" if is_ok else "#d21034"
         st.markdown(f"<div style='background:{color}; color:white; padding:20px; border-radius:15px; text-align:center; font-size:20px; font-weight:bold;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
 with col_left:
-    st.markdown(f"### 🛰️ {L['map_title']}")
+    st.markdown(f"### {L['map_title']}")
     st.markdown('<div class="map-frame">', unsafe_allow_html=True)
-    m = folium.Map(location=[lat, lon], zoom_start=11, 
-                   tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 
-                   attr='Esri Satellite')
-    folium.Marker([lat, lon], popup=f"{curr_w['name']} Zone {zone}", icon=folium.Icon(color='red')).add_to(m)
+    # استخدام ستايل خرائط جوجل الهجين (Hybrid/Satellite)
+    m = folium.Map(location=[lat, lon], zoom_start=12, 
+                   tiles='https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', 
+                   attr='Google')
+    folium.Marker([lat, lon], popup=f"{curr_w['name']} Zone {zone}").add_to(m)
     folium_static(m, width=750, height=520)
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # --- إضافة أبعاد المبنى هنا ---
-    st.markdown(f"### 📏 {L['dimensions']}")
+    st.markdown(f"### {L['dimensions']}")
     with st.container(border=True):
         d_col1, d_col2 = st.columns(2)
         with d_col1:
