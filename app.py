@@ -15,19 +15,17 @@ def load_data(file_name):
             except: return None
     return None
 
-def smart_fix_coords(val1, val2):
-    """تعالج انحراف الإحداثيات بذكاء بناءً على جغرافيا الجزائر"""
+# --- حل مشكلة انحراف وتبديل الإحداثيات ---
+def smart_fix_coords(lat, lon):
     try:
-        v1, v2 = float(val1), float(val2)
-        # خط العرض (Lat) في الجزائر يترواح تقريباً بين 18 و 38
-        # خط الطول (Lon) يترواح بين -9 و 12
-        if 18 <= v1 <= 38: 
-            return v1, v2  # v1 هو خط العرض الصحيح
-        elif 18 <= v2 <= 38:
-            return v2, v1  # v2 هو خط العرض، قمنا بالتبديل
+        v1, v2 = float(lat), float(lon)
+        # في الجزائر: Latitude (الشمال) دائماً بين 18 و 38
+        # إذا وجدنا أن الرقم الثاني هو الذي يقع في هذا النطاق، نقوم بالتبديل تلقائياً
+        if 18 <= v2 <= 38 and not (18 <= v1 <= 38):
+            return v2, v1
         return v1, v2
     except:
-        return 36.7, 3.0 # إحداثيات العاصمة كاحتياط
+        return 36.7, 3.0
 
 def get_comprehensive_wilayas():
     base = load_data('data_communes_algeria.json')
@@ -50,6 +48,7 @@ all_communes = load_data('communes_enriched.json')
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
+# --- إدارة اللغات ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
 
 texts = {
@@ -65,7 +64,7 @@ texts = {
         'result_c': "الحد المرجعي (c)", 'compliant': "مطابق للمواصفات",
         'non_compliant': "غير مطابق - يحتاج عزل",
         'exterior': "تلامس خارجي مباشر", 'unheated': "تلامس مع فضاء غير مدفأ",
-        'map_title': "موقع البناء (رؤية فضائية دقيقة)", 'dir': 'rtl'
+        'map_title': "موقع البناء (Google Satellite)", 'dir': 'rtl'
     },
     'fr': {
         'title': "Analyseur Thermique (DTR C 3.2/4)",
@@ -80,12 +79,33 @@ texts = {
         'non_compliant': "Non Conforme",
         'exterior': "Extérieur", 'unheated': "Non chauffé",
         'map_title': "Localisation (Vue Satellite)", 'dir': 'ltr'
+    },
+    'en': {
+        'title': "Building Thermal Analyzer (DTR C 3.2/4)",
+        'subtitle': "Algerian Republic - CNERIB",
+        'location': "Location & Climate",
+        'wilaya': "Wilaya", 'commune': "Commune",
+        'parois': "Wall Characteristics",
+        'dimensions': "Dimensions", 'material': "Material",
+        'thickness': "Thickness (cm)", 'contact': "Contact",
+        'calc': "Run Analysis", 'result_u': "U-Value",
+        'result_c': "Ref Limit (c)", 'compliant': "Compliant",
+        'non_compliant': "Non-Compliant",
+        'exterior': "Exterior", 'unheated': "Unheated Space",
+        'map_title': "Location (Google Satellite)", 'dir': 'ltr'
     }
 }
 
-L = texts.get(st.session_state.lang, texts['ar'])
+with st.sidebar:
+    st.title("🌐 Settings / الإعدادات")
+    lang_choice = st.selectbox("Select Language / اختر اللغة", options=["العربية", "Français", "English"])
+    if lang_choice == "العربية": st.session_state.lang = 'ar'
+    elif lang_choice == "Français": st.session_state.lang = 'fr'
+    else: st.session_state.lang = 'en'
 
-# --- تصميم واجهة المستخدم ---
+L = texts[st.session_state.lang]
+
+# --- تصميم CSS (نفس التصميم الأخضر) ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
@@ -113,14 +133,15 @@ with col_inputs:
             sel_w_id = st.selectbox(L['wilaya'], list(w_options.keys()), format_func=lambda x: f"{x} - {w_options[x]}")
             curr_w = next(w for w in wilayas_list if str(w['id']).zfill(2) == sel_w_id)
             
-            lat, lon = smart_fix_coords(curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0))
+            # تحديد إحداثيات افتراضية
+            lat, lon = curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0)
             elevation = curr_w.get('elevation', 0)
 
             if all_communes:
                 rel_communes = [c for c in all_communes if str(c['wilaya_id']).zfill(2) == sel_w_id or str(c['wilaya_id']) == str(int(sel_w_id))]
                 if rel_communes:
                     sel_c = st.selectbox(L['commune'], rel_communes, format_func=lambda x: x['ar_name'] if st.session_state.lang == 'ar' else x['name'])
-                    lat, lon = smart_fix_coords(sel_c['latitude'], sel_c['longitude'])
+                    lat, lon = sel_c['latitude'], sel_c['longitude']
                     elevation = sel_c.get('elevation', elevation)
             
             zone = curr_w.get('thermal_zone_winter', 'A')
@@ -149,11 +170,18 @@ with col_inputs:
 
 with col_map:
     st.markdown(f"### {L['map_title']}")
-    # الخريطة مع معالجة الانحراف
-    m = folium.Map(location=[lat, lon], zoom_start=14, 
-                   tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 
-                   attr='Esri Satellite')
-    folium.Marker([lat, lon], icon=folium.Icon(color='red', icon='home')).add_to(m)
+    
+    # تصحيح الإحداثيات قبل العرض
+    lat_fixed, lon_fixed = smart_fix_coords(lat, lon)
+    
+    # استخدام خريطة Google Satellite بدون بيانات تجارية
+    m = folium.Map(
+        location=[lat_fixed, lon_fixed], 
+        zoom_start=15, 
+        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", 
+        attr='Google Satellite'
+    )
+    folium.Marker([lat_fixed, lon_fixed], icon=folium.Icon(color='red', icon='home')).add_to(m)
     folium_static(m, width=700, height=480)
     
     st.markdown(f"### {L['dimensions']}")
