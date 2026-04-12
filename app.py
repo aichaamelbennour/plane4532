@@ -20,7 +20,6 @@ def get_comprehensive_wilayas():
     if not base: return []
     wilayas = base.get('wilayas', [])
     zone_map = {}
-    # دمج المناطق الحرارية من الملفات الفرعية
     for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
                            ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
         data = load_data(z_file)
@@ -31,13 +30,13 @@ def get_comprehensive_wilayas():
         w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
     return wilayas
 
-# تحميل ملفات البيانات الأساسية
+# تحميل ملفات البيانات
 wilayas_list = get_comprehensive_wilayas()
 all_communes = load_data('communes_enriched.json')
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
-# --- إدارة اللغات ---
+# --- إدارة اللغات (تصحيح الفرنسية وتفعيل الإنجليزية) ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
 
 texts = {
@@ -56,9 +55,9 @@ texts = {
         'summary': "نتائج التحليل الحراري", 'dir': 'rtl'
     },
     'fr': {
-        'title': "Analyseur Thermique (DTR C 3.2/4)",
-        'subtitle': "République Algérienne - CNERIB",
-        'location': "Localisation & Climat",
+        'title': "Analyseur Thermique des Bâtiments (DTR C 3.2/4)",
+        'subtitle': "République Algérienne Démocratique et Populaire - CNERIB",
+        'location': "Localisation et Climat",
         'wilaya': "Wilaya", 'commune': "Commune",
         'parois': "Caractéristiques de la Paroi",
         'dimensions': "Dimensions du bâtiment", 'material': "Matériau Principal",
@@ -68,19 +67,33 @@ texts = {
         'non_compliant': "Non Conforme",
         'exterior': "Contact extérieur", 'unheated': "Local non chauffé",
         'summary': "Résultats de l'Analyse", 'dir': 'ltr'
+    },
+    'en': {
+        'title': "Building Thermal Analyzer (DTR C 3.2/4)",
+        'subtitle': "People's Democratic Republic of Algeria - CNERIB",
+        'location': "Location and Climate",
+        'wilaya': "Wilaya", 'commune': "Commune",
+        'parois': "Wall Characteristics",
+        'dimensions': "Building Dimensions", 'material': "Main Material",
+        'thickness': "Thickness (cm)", 'contact': "Contact Type",
+        'calc': "Calculate", 'result_u': "U-Value",
+        'result_c': "Limit (c)", 'compliant': "Compliant",
+        'non_compliant': "Non-Compliant",
+        'exterior': "Exterior contact", 'unheated': "Unheated space",
+        'summary': "Analysis Results", 'dir': 'ltr'
     }
 }
 
 with st.sidebar:
-    st.title("الإعدادات / Settings")
-    lang_choice = st.selectbox("Language / اللغة", options=["العربية", "Français", "English"])
+    st.title("Settings / الإعدادات")
+    lang_choice = st.selectbox("Language", options=["العربية", "Français", "English"])
     if lang_choice == "العربية": st.session_state.lang = 'ar'
     elif lang_choice == "Français": st.session_state.lang = 'fr'
     else: st.session_state.lang = 'en'
 
-L = texts.get(st.session_state.lang, texts['ar'])
+L = texts[st.session_state.lang]
 
-# --- التصميم الداخلي CSS ---
+# --- التصميم CSS ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
@@ -98,7 +111,6 @@ st.markdown(f"""
     </div>
 """, unsafe_allow_html=True)
 
-# تقسيم الشاشة إلى عمودين: مدخلات ونتائج
 col_inputs, col_results = st.columns([1, 1], gap="large")
 
 with col_inputs:
@@ -119,7 +131,7 @@ with col_inputs:
                     elevation = curr_w.get('elevation', 0)
             
             zone = curr_w.get('thermal_zone_winter', 'A')
-            st.info(f"المنطقة الحرارية: {zone} | الارتفاع: {elevation} متر")
+            st.info(f"Zone: {zone} | Alt: {elevation}m")
 
     st.markdown(f"### {L['parois']}")
     with st.container(border=True):
@@ -134,11 +146,8 @@ with col_inputs:
 with col_results:
     st.markdown(f"### {L['summary']}")
     
-    # حساب معامل الانتقال الحراري U
-    # U = 1 / ( (السمك بالمتر / الناقلية) + المقاومة السطحية )
+    # الحساب الحراري
     u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
-    
-    # جلب القيم المرجعية من ملف التحقق
     ref_table = verification_data.get('c_parois_verticales', {}).get('logement_individuel', {}) if verification_data else {}
     target_c = ref_table.get(zone, 1.2)
     
@@ -146,8 +155,8 @@ with col_results:
     status_color = "#2e7d32" if is_ok else "#d32f2f"
 
     with st.container(border=True):
-        st.write(f"المادة المختارة: **{sel_m}**")
-        st.write(f"نوع التماس: **{contact_type}**")
+        st.write(f"{L['material']}: **{sel_m}**")
+        st.write(f"{L['contact']}: **{contact_type}**")
         st.divider()
         
         m1, m2 = st.columns(2)
@@ -160,9 +169,9 @@ with col_results:
             </div>
         """, unsafe_allow_html=True)
 
-    st.markdown("### أبعاد الهيكل")
+    st.markdown(f"### {L['dimensions']}")
     with st.container(border=True):
         c1, c2 = st.columns(2)
-        h_val = c1.number_input("الارتفاع (م)", 1.0, 50.0, 3.0)
-        w_val = c2.number_input("العرض (م)", 1.0, 100.0, 10.0)
-        st.write(f"المساحة الإجمالية للجدار: **{h_val * w_val:.2f} متر مربع**")
+        h_val = c1.number_input("H (m)", 1.0, 50.0, 3.0)
+        w_val = c2.number_input("W (m)", 1.0, 100.0, 10.0)
+        st.write(f"Area: {h_val * w_val:.2f} m²")
