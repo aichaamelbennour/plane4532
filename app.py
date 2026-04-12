@@ -1,8 +1,6 @@
 import streamlit as st
 import json
 import os
-import folium
-from streamlit_folium import folium_static
 
 # --- إعدادات الصفحة ---
 st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="wide")
@@ -15,84 +13,161 @@ def load_data(file_name):
             except: return None
     return None
 
-# --- دالة تصحيح الإحداثيات مع ضمان النوع الرقمي (Float) ---
-def smart_fix_coords(lat, lon):
-    try:
-        # التأكد من تحويل القيم إلى أرقام عشرية
-        v1 = float(lat)
-        v2 = float(lon)
-        
-        # في الجزائر: Latitude بين 18 و 38
-        if 18 <= v2 <= 38 and not (18 <= v1 <= 38):
-            return v2, v1
-        return v1, v2
-    except (ValueError, TypeError):
-        return 36.7525, 3.0420 # العاصمة كقيمة افتراضية رقمية
+def get_comprehensive_wilayas():
+    base = load_data('data_communes_algeria.json')
+    if not base: return []
+    wilayas = base.get('wilayas', [])
+    zone_map = {}
+    for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
+                           ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
+        data = load_data(z_file)
+        if data:
+            for item in data:
+                if 'id' in item: zone_map[item['id']] = z_name
+    for w in wilayas:
+        w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
+    return wilayas
 
-# تحميل البيانات (نفس المنطق السابق)
-wilayas_list = []
-base_data = load_data('data_communes_algeria.json')
-if base_data: wilayas_list = base_data.get('wilayas', [])
-
+# تحميل الملفات
+wilayas_list = get_comprehensive_wilayas()
 all_communes = load_data('communes_enriched.json')
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
-# إدارة اللغات
+# --- إدارة اللغات ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
+
 texts = {
-    'ar': {'title': "المحلل الحراري DTR", 'location': "الموقع", 'map': "خريطة جوجل", 'dir': 'rtl'},
-    'fr': {'title': "Analyseur DTR", 'location': "Localisation", 'map': "Google Maps", 'dir': 'ltr'}
+    'ar': {
+        'title': "المحلل الحراري للمباني (DTR C 3.2/4)",
+        'subtitle': "الجمهورية الجزائرية الديمقراطية الشعبية - CNERIB",
+        'location': "الموقع والظروف المناخية",
+        'wilaya': "الولاية", 'commune': "البلدية",
+        'parois': "خصائص الجدار (الغلاف المادي)",
+        'dimensions': "أبعاد الهيكل", 'material': "المادة الأساسية",
+        'thickness': "سمك المادة (cm)", 'contact': "نوع التلامس",
+        'calc': "إجراء التحليل التقني", 'result_u': "معامل الانتقال (U)",
+        'result_c': "الحد المرجعي (c)", 'compliant': "مطابق للمواصفات",
+        'non_compliant': "غير مطابق - يحتاج عزل",
+        'exterior': "تلامس خارجي مباشر", 'unheated': "تلامس مع فضاء غير مدفأ",
+        'summary': "ملخص التحليل", 'dir': 'rtl'
+    },
+    'fr': {
+        'title': "Analyseur Thermique (DTR C 3.2/4)",
+        'subtitle': "République Algérienne - CNERIB",
+        'location': "Localisation & Climat",
+        'wilaya': "Wilaya", 'commune': "Commune",
+        'parois': "Caractéristiques de la Paroi",
+        'dimensions': "Dimensions du bâtiment", 'material': "Matériau Principal",
+        'thickness': "Épaisseur (cm)", 'contact': "Type de Contact",
+        'calc': "Lancer l'Analyse", 'result_u': "Coeff. U",
+        'result_c': "Limite (c)", 'compliant': "Conforme aux Normes",
+        'non_compliant': "Non Conforme - Isolation requise",
+        'exterior': "Contact extérieur", 'unheated': "Local non chauffé",
+        'summary': "Résumé de l'Analyse", 'dir': 'ltr'
+    }
 }
+
+with st.sidebar:
+    st.title("🌐 Settings / الإعدادات")
+    lang_choice = st.selectbox("Select Language", options=["العربية", "Français", "English"])
+    if lang_choice == "العربية": st.session_state.lang = 'ar'
+    elif lang_choice == "Français": st.session_state.lang = 'fr'
+    else: st.session_state.lang = 'en'
+
 L = texts.get(st.session_state.lang, texts['ar'])
 
-# التصميم CSS
+# --- التصميم CSS ---
 st.markdown(f"""
     <style>
-    .header-box {{ background: linear-gradient(90deg, #1e3d2b, #2e7d32); color: white; padding: 20px; text-align: center; border-radius: 10px; }}
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
+    .main {{ direction: {L['dir']}; }}
+    * {{ font-family: 'Cairo', sans-serif; }}
+    .header-box {{
+        background: linear-gradient(90deg, #1e3d2b 0%, #2e7d32 100%);
+        color: white; padding: 25px; border-radius: 12px;
+        text-align: center; border-bottom: 5px solid #d32f2f; margin-bottom: 30px;
+    }}
+    .metric-card {{
+        background-color: #f8f9fa; border: 1px solid #e0e0e0;
+        padding: 20px; border-radius: 10px; text-align: center;
+    }}
     </style>
-    <div class="header-box"><h1>{L['title']}</h1></div>
+    <div class="header-box">
+        <h1>{L['title']}</h1>
+        <p>{L['subtitle']}</p>
+    </div>
 """, unsafe_allow_html=True)
 
-col_map, col_inputs = st.columns([1.3, 1], gap="medium")
+# تقسيم الشاشة إلى مدخلات ونتائج
+col_inputs, col_results = st.columns([1, 1], gap="large")
 
 with col_inputs:
-    st.subheader(L['location'])
-    # تعيين قيم ابتدائية رقمية
-    lat_val, lon_val = 36.7525, 3.0420
-    
-    if wilayas_list:
-        w_names = {str(w['id']).zfill(2): w['name_ar'] for w in wilayas_list}
-        sel_id = st.selectbox("الولاية", list(w_names.keys()), format_func=lambda x: f"{x}-{w_names[x]}")
-        curr_w = next(w for w in wilayas_list if str(w['id']).zfill(2) == sel_id)
-        lat_val, lon_val = curr_w.get('latitude', lat_val), curr_w.get('longitude', lon_val)
+    st.markdown(f"### 📍 {L['location']}")
+    with st.container(border=True):
+        if wilayas_list:
+            w_options = {str(w['id']).zfill(2): w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in wilayas_list}
+            sel_w_id = st.selectbox(L['wilaya'], options=list(w_options.keys()), format_func=lambda x: f"{x} - {w_options[x]}")
+            curr_w = next(w for w in wilayas_list if str(w['id']).zfill(2) == sel_w_id)
+            
+            if all_communes:
+                rel_communes = [c for c in all_communes if str(c['wilaya_id']).zfill(2) == sel_w_id or str(c['wilaya_id']) == str(int(sel_w_id))]
+                if rel_communes:
+                    sel_c = st.selectbox(L['commune'], options=rel_communes, format_func=lambda x: x['ar_name'] if st.session_state.lang == 'ar' else x['name'])
+                    elevation = sel_c.get('elevation', curr_w.get('elevation', 0))
+                else:
+                    elevation = curr_w.get('elevation', 0)
+            
+            zone = curr_w.get('thermal_zone_winter', 'A')
+            st.success(f"**Zone Thermique: {zone}** | **Altitude: {elevation}m**")
 
-        if all_communes:
-            rel_c = [c for c in all_communes if str(c['wilaya_id']).zfill(2) == sel_id]
-            if rel_c:
-                sel_c = st.selectbox("البلدية", rel_c, format_func=lambda x: x['ar_name'])
-                lat_val, lon_val = sel_c.get('latitude', lat_val), sel_c.get('longitude', lon_val)
+    st.markdown(f"### 🏗️ {L['parois']}")
+    with st.container(border=True):
+        if materials_data:
+            m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
+            sel_m = st.selectbox(L['material'], m_names)
+            curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
+            thick = st.number_input(L['thickness'], 1.0, 100.0, 15.0)
+            contact_type = st.radio(L['contact'], [L['exterior'], L['unheated']])
+            rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
 
-with col_map:
-    st.subheader(L['map'])
+    st.markdown(f"### 📐 {L['dimensions']}")
+    with st.container(border=True):
+        c1, c2 = st.columns(2)
+        h_build = c1.number_input("H (m)", 1.0, 50.0, 3.0)
+        w_build = c2.number_input("W (m)", 1.0, 100.0, 10.0)
+
+with col_results:
+    st.markdown(f"### 📊 {L['summary']}")
     
-    # تصحيح الإحداثيات وضمان أنها أرقام Float
-    final_lat, final_lon = smart_fix_coords(lat_val, lon_val)
+    # إجراء الحسابات
+    u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
+    ref_table = verification_data.get('c_parois_verticales', {}).get('logement_individuel', {}) if verification_data else {}
+    target_c = ref_table.get(zone, 1.2)
     
-    # بناء الخريطة
-    m = folium.Map(
-        location=[final_lat, final_lon], 
-        zoom_start=15, 
-        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", 
-        attr='Google'
-    )
-    folium.Marker([final_lat, final_lon], icon=folium.Icon(color='red')).add_to(m)
-    
-    # الحل الجذري للـ TypeError:
-    # استخدام مفتاح بسيط جداً يعتمد على أرقام صحيحة لمنع الأخطاء في التسمية
-    safe_key = f"map-{int(final_lat*100)}-{int(final_lon*100)}"
-    
-    try:
-        folium_static(m, width=700, height=480, key=safe_key)
-    except Exception as e:
-        st.error("خطأ في تحميل الخريطة، يرجى تحديث الصفحة")
+    is_ok = u_val <= target_c
+    color = "#2e7d32" if is_ok else "#d32f2f"
+    status_text = L['compliant'] if is_ok else L['non_compliant']
+
+    # عرض النتائج في بطاقات جميلة
+    with st.container(border=True):
+        st.write(f"**{L['material']}:** {sel_m}")
+        st.write(f"**{L['contact']}:** {contact_type}")
+        
+        st.divider()
+        
+        m1, m2 = st.columns(2)
+        m1.metric(label=L['result_u'], value=f"{u_val:.3f}", delta=None)
+        m2.metric(label=L['result_c'], value=f"{target_c}", delta=None)
+        
+        st.markdown(f"""
+            <div style="background-color:{color}; color:white; padding:20px; border-radius:10px; text-align:center; font-size:20px; font-weight:bold; margin-top:20px;">
+                {status_text}
+            </div>
+        """, unsafe_allow_html=True)
+
+    # معلومات إضافية عن المادة
+    with st.expander("Technical Details / تفاصيل تقنية"):
+        st.write(f"λ (Lambda): {curr_m['conductivite_thermique_W_mC']} W/m.°C")
+        st.write(f"R (Resistance): {(thick/100)/curr_m['conductivite_thermique_W_mC']:.3f} m².°C/W")
+        st.write(f"Surface Area: {h_build * w_build} m²")
