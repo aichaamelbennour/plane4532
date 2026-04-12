@@ -1,13 +1,10 @@
 import streamlit as st
 import json
 import os
+import pandas as pd
 
 # --- إعدادات الصفحة ---
-st.set_page_config(
-    page_title="DTR Thermal Pro | DZ",
-    page_icon="🇩🇿",
-    layout="wide"
-)
+st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="wide")
 
 # --- دالة تحميل البيانات ---
 def load_data(file_name):
@@ -16,9 +13,11 @@ def load_data(file_name):
             return json.load(f)
     return None
 
+# تحميل الملفات
 wilayas_data = load_data('data_communes_algeria.json')
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
+coeffs_data = load_data('dtr_coefficients.json')
 
 # --- إدارة اللغات ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
@@ -26,148 +25,167 @@ def switch_lang(): st.session_state.lang = 'fr' if st.session_state.lang == 'ar'
 
 texts = {
     'ar': {
-        'title': "محلل الأداء الحراري للمباني",
-        'subtitle': "وفق المعايير الجزائرية DTR C 3.2/4",
+        'title': "المحلل الحراري للمباني (DTR C 3.2/4)",
         'lang_btn': "Version Française",
-        'input_sec': "📋 مدخلات المشروع",
-        'wilaya': "الولاية / المدينة",
-        'material': "مادة البناء",
-        'thickness': "السمك الإجمالي (cm)",
-        'contact': "ظروف المحيط",
-        'calc_btn': "إجراء الحسابات",
-        'results': "📈 نتائج التحليل",
-        'compliant': "مطابق للمعايير ✅",
-        'non_compliant': "غير مطابق ❌",
-        'u_val': "معامل الانتقال (U)",
-        'limit': "الحد المسموح (c)"
+        'location': "📍 الموقع والظروف المناخية",
+        'parois': "🧱 خصائص الجدار (الغلاف المادي)",
+        'dimensions': "📏 أبعاد الهيكل",
+        'material': "المادة الأساسية",
+        'thickness': "سمك المادة (cm)",
+        'contact': "نوع التلامس",
+        'calc': "إجراء التحليل التقني",
+        'result_u': "معامل الانتقال (U)",
+        'result_c': "الحد المرجعي (c)",
+        'compliant': "✅ مطابق للمواصفات",
+        'non_compliant': "❌ غير مطابق - يحتاج عزل",
+        'exterior': "تلامس خارجي مباشر",
+        'unheated': "تلامس مع فضاء غير مدفأ"
     },
     'fr': {
-        'title': "Analyseur de Performance Thermique",
-        'subtitle': "Normes Algériennes DTR C 3.2/4",
+        'title': "Analyseur Thermique (DTR C 3.2/4)",
         'lang_btn': "النسخة العربية",
-        'input_sec': "📋 Données du Projet",
-        'wilaya': "Wilaya / Commune",
-        'material': "Matériau",
+        'location': "📍 Localisation & Climat",
+        'parois': "🧱 Caractéristiques de la Paroi",
+        'dimensions': "📏 Dimensions",
+        'material': "Matériau Principal",
         'thickness': "Épaisseur (cm)",
-        'contact': "Environnement",
-        'calc_btn': "Calculer",
-        'results': "📈 Résultats",
-        'compliant': "Conforme ✅",
-        'non_compliant': "Non Conforme ❌",
-        'u_val': "Coeff. U",
-        'limit': "Limite (c)"
+        'contact': "Type de Contact",
+        'calc': "Lancer l'Analyse",
+        'result_u': "Coeff. U",
+        'result_c': "Limite (c)",
+        'compliant': "✅ Conforme",
+        'non_compliant': "❌ Non Conforme",
+        'exterior': "Contact extérieur",
+        'unheated': "Local non chauffé"
     }
 }
 L = texts[st.session_state.lang]
 
-# --- CSS متطور لمعالجة الوضع الليلي والألوان ---
+# --- CSS متطور يدعم الوضع الليلي تلقائياً ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
     
     * {{ font-family: 'Tajawal', sans-serif; }}
 
-    /* حاوية العنوان الرئيسية */
-    .header-container {{
-        background: linear-gradient(90deg, #006233 0%, #00914d 100%);
+    /* ترويسة الصفحة - ثابتة الألوان */
+    .header-box {{
+        background: linear-gradient(90deg, #006233 0%, #008542 100%);
         color: white !important;
-        padding: 2rem;
+        padding: 30px;
         border-radius: 15px;
         text-align: center;
-        margin-bottom: 2rem;
         border-bottom: 6px solid #d21034;
+        margin-bottom: 25px;
     }}
+    .header-box h1 {{ color: white !important; margin: 0; }}
+    .header-box p {{ color: #eeeeee !important; margin: 5px 0 0 0; opacity: 0.9; }}
 
-    /* إصلاح ألوان النصوص لتظهر في الوضعين */
-    .stMarkdown, .stText, p, h3, h2, h1 {{
-        color: inherit;
-    }}
-
-    /* تحسين شكل البطاقات */
-    div[data-testid="stMetric"] {{
-        background-color: rgba(128, 128, 128, 0.1);
-        border: 1px solid rgba(128, 128, 128, 0.2);
-        border-radius: 10px;
-        padding: 15px;
-    }}
-
-    /* الأزرار */
+    /* تحسين البطاقات لتناسب الوضعين */
+    div[data-testid="stMetricValue"] {{ font-size: 1.8rem !important; }}
+    
+    /* تخصيص الأزرار */
     .stButton>button {{
-        width: 100%;
         background-color: #006233 !important;
         color: white !important;
+        border-radius: 10px !important;
+        border: none !important;
+        padding: 10px 20px !important;
         font-weight: bold !important;
-        border: none;
-        height: 3em;
     }}
     .stButton>button:hover {{
         background-color: #d21034 !important;
     }}
+    
+    /* إطارات الحاويات */
+    .section-container {{
+        padding: 20px;
+        border-radius: 12px;
+        border: 1px solid rgba(128, 128, 128, 0.2);
+        background-color: rgba(128, 128, 128, 0.05);
+        margin-bottom: 20px;
+    }}
     </style>
-
-    <div class="header-container">
+    
+    <div class="header-box">
         <h1>{L['title']}</h1>
-        <p>{L['subtitle']}</p>
+        <p>الجمهورية الجزائرية الديمقراطية الشعبية - CNERIB</p>
     </div>
 """, unsafe_allow_html=True)
 
-# --- الواجهة ---
+# --- واجهة المستخدم ---
 with st.sidebar:
-    st.button(L['lang_btn'], on_click=switch_lang)
+    st.button(L['lang_btn'], on_click=switch_lang, use_container_width=True)
     st.divider()
-    st.markdown("### 🇩🇿 CNERIB System")
+    st.caption("DTR C 3.2/4 Edition 2016")
 
-# تنظيم المدخلات في بطاقة واحدة كبيرة
-with st.container():
-    st.subheader(L['input_sec'])
-    col1, col2, col3 = st.columns(3)
+col1, col2 = st.columns([1, 2], gap="medium")
 
-    with col1:
+with col1:
+    st.markdown(f"### {L['location']}")
+    with st.container(border=True):
         if wilayas_data:
-            w_list = [w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in wilayas_data['wilayas']]
-            sel_w = st.selectbox(L['wilaya'], w_list)
+            w_names = [w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in wilayas_data['wilayas']]
+            sel_w = st.selectbox("Wilaya", w_names)
             curr_w = next(w for w in wilayas_data['wilayas'] if w['name' + ('_ar' if st.session_state.lang == 'ar' else '')] == sel_w)
             zone = curr_w.get('thermal_zone_winter', 'A')
+            alt = curr_w.get('elevation', 0)
+            st.info(f"المنطقة: **{zone}** | الارتفاع: **{alt}م**")
 
-    with col2:
-        if materials_data:
-            m_list = [m['nom'] for m in materials_data['materiaux_homogenes']]
-            sel_m = st.selectbox(L['material'], m_list)
-            curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
+    st.markdown(f"### {L['dimensions']}")
+    with st.container(border=True):
+        height = st.number_input("H (m)", 1.0, 50.0, 3.0)
+        width = st.number_input("W (m)", 1.0, 100.0, 5.0)
 
-    with col3:
-        thick = st.number_input(L['thickness'], 5, 100, 20)
+with col2:
+    st.markdown(f"### {L['parois']}")
+    with st.container(border=True):
+        c_left, c_right = st.columns(2)
+        
+        with c_left:
+            if materials_data:
+                m_names = [m['nom'] for m in materials_data['materiaux_homogenes']]
+                sel_m = st.selectbox(L['material'], m_names)
+                curr_m = next(m for m in materials_data['materiaux_homogenes'] if m['nom'] == sel_m)
+                thick = st.number_input(L['thickness'], 1.0, 100.0, 20.0)
+        
+        with c_right:
+            contact_type = st.radio(L['contact'], [L['exterior'], L['unheated']])
+            # معامل التبادل السطحي
+            rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
+            st.caption(f"Rsi+Rse = {rsi_rse}")
 
-# زر الحساب
-if st.button(L['calc_btn']):
-    st.markdown(f"### {L['results']}")
-    
-    # منطق الحساب
-    cond = curr_m['conductivite_thermique_W_mC']
-    u_val = 1 / ((thick/100)/cond + 0.17)
-    
-    # جلب المرجع
-    target_c = 1.2
-    if verification_data:
-        target_c = verification_data.get('c_parois_verticales', {}).get('logement_individuel', {}).get(zone, 1.2)
+    st.markdown("<br>", unsafe_allow_html=True)
+    if st.button(L['calc'], use_container_width=True):
+        # 1. الحساب التقني
+        lambda_val = curr_m['conductivite_thermique_W_mC']
+        r_material = (thick / 100) / lambda_val
+        u_total = 1 / (r_material + rsi_rse)
+        
+        # 2. جلب المرجع
+        target_c = 1.2
+        if verification_data and 'c_parois_verticales' in verification_data:
+            ref_dict = verification_data['c_parois_verticales'].get('logement_individuel', {})
+            target_c = ref_dict.get(zone, 1.2)
 
-    # عرض النتائج
-    res1, res2, res3 = st.columns(3)
-    
-    is_ok = u_val <= target_c
-    status_text = L['compliant'] if is_ok else L['non_compliant']
-    status_color = "#006233" if is_ok else "#d21034"
+        # 3. عرض النتائج
+        st.divider()
+        res_col1, res_col2 = st.columns(2)
+        with res_col1:
+            st.metric(L['result_u'], f"{u_total:.3f}", delta_color="inverse")
+        with res_col2:
+            st.metric(L['result_c'], f"{target_c}")
+        
+        is_ok = u_total <= target_c
+        status_color = "#006233" if is_ok else "#d21034"
+        
+        st.markdown(f"""
+            <div style="background-color: {status_color}; color: white; padding: 25px; border-radius: 12px; text-align: center; font-size: 24px; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.2);">
+                {L['compliant'] if is_ok else L['non_compliant']}
+            </div>
+        """, unsafe_allow_html=True)
 
-    res1.metric(L['u_val'], f"{u_val:.3f}")
-    res2.metric(L['limit'], f"{target_c}")
-    
-    st.markdown(f"""
-        <div style="background-color: {status_color}; color: white; padding: 25px; border-radius: 12px; text-align: center; font-size: 24px; font-weight: bold; margin-top: 10px;">
-            {status_text}
-        </div>
-    """, unsafe_allow_html=True)
-
-    # تفاصيل إضافية
-    with st.expander("Show Detailed Data / عرض البيانات التفصيلية"):
-        st.write(f"**الولاية:** {sel_w} | **المنطقة:** {zone}")
-        st.write(f"**المادة:** {sel_m} | **الناقلية:** {cond} W/m.K")
+        # تفاصيل إضافية في الأسفل
+        with st.expander("Détails des calculs / تفاصيل الحساب"):
+            st.write(f"Resistance (R): {r_material:.4f} m².°C/W")
+            st.write(f"Conductivité (λ): {lambda_val} W/m.°C")
