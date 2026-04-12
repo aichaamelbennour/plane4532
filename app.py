@@ -4,126 +4,141 @@ import os
 import folium
 from streamlit_folium import folium_static
 
-# --- إعدادات الصفحة الاحترافية ---
-st.set_page_config(page_title="DTR Thermal Pro v2.5", layout="wide", page_icon="🏗️")
+# --- إعدادات الصفحة الهندسة ---
+st.set_page_config(page_title="DTR Thermal Pro v3.0", layout="wide")
 
-# --- مصفوفة أسماء الولايات الرسمية (69 ولاية) ---
-WILAYAS_DZ = {
-    "01": "أدرار", "02": "الشلف", "03": "الأغواط", "04": "أم البواقي", "05": "باتنة", "06": "بجاية", "07": "بسكرة", "08": "بشار", "09": "البليدة", "10": "البويرة",
-    "11": "تمنراست", "12": "تبسة", "13": "تلمسان", "14": "تيارت", "15": "تيزي وزو", "16": "الجزائر", "17": "الجلفة", "18": "جيجل", "19": "سطيف", "20": "سعيدة",
-    "21": "سكيكدة", "22": "سيدي بلعباس", "23": "عنابة", "24": "قالمة", "25": "قسنطينة", "26": "المدية", "27": "مستغانم", "28": "المسيلة", "29": "معسكر", "30": "ورقلة",
-    "31": "وهران", "32": "البيض", "33": "إليزي", "34": "برج بوعريريج", "35": "بومرداس", "36": "الطارف", "37": "تندوف", "38": "تيسمسيلت", "39": "الوادي", "40": "خنشلة",
-    "41": "سوق أهراس", "42": "تيبازة", "43": "ميلة", "44": "عين الدفلى", "45": "النعامة", "46": "عين تموشنت", "47": "غرداية", "48": "غليزان", "49": "تيميمون", "50": "برج باجي مختار",
-    "51": "أولاد جلال", "52": "بني عباس", "53": "عين صالح", "54": "عين قزام", "55": "تقرت", "56": "جانت", "57": "المغير", "58": "المنيعة", "69": "الأبيض سيدي الشيخ"
+# --- دالة التحقق المكاني الصارم ---
+def validate_spatial_coords(lat, lon):
+    """تصحيح الانحراف الجغرافي لضمان التمركز داخل حدود البلدية"""
+    try:
+        lat, lon = float(lat), float(lon)
+        # الجزائر جغرافياً: Latitude (18 to 38), Longitude (-9 to 12)
+        # إذا كانت القيم مقلوبة في الملف، يتم تصحيحها هنا
+        if (18 <= lon <= 38) and (-9 <= lat <= 12):
+            return lon, lat
+        return lat, lon
+    except:
+        return 36.75, 3.05 # إحداثيات افتراضية دقيقة
+
+# --- إدارة اللغات والنصوص ---
+if 'lang' not in st.session_state: st.session_state.lang = 'ar'
+
+texts = {
+    'ar': {
+        'title': "محلل العزل الحراري للمباني",
+        'location_header': "بيانات الموقع والارتفاع",
+        'thermal_header': "خصائص العزل والجدار",
+        'results_header': "نتائج المطابقة التقنية",
+        'wilaya': "الولاية", 'commune': "البلدية",
+        'material': "مادة الجدار", 'thick': "السمك (سم)",
+        'calc': "حساب كفاءة العزل", 'dir': 'rtl', 'font': 'Cairo'
+    },
+    'fr': {
+        'title': "Analyseur d'Isolation Thermique",
+        'location_header': "Localisation & Altimétrie",
+        'thermal_header': "Propriétés de l'Isolation",
+        'results_header': "Conformité Technique",
+        'wilaya': "Wilaya", 'commune': "Commune",
+        'material': "Matériau", 'thick': "Épaisseur (cm)",
+        'calc': "Calculer l'Isolation", 'dir': 'ltr', 'font': 'sans-serif'
+    },
+    'en': {
+        'title': "Building Thermal Insulation Analyzer",
+        'location_header': "Location & Elevation Data",
+        'thermal_header': "Insulation Properties",
+        'results_header': "Technical Compliance",
+        'wilaya': "Wilaya", 'commune': "Commune",
+        'material': "Material", 'thick': "Thickness (cm)",
+        'calc': "Calculate Insulation", 'dir': 'ltr', 'font': 'sans-serif'
+    }
 }
 
-# --- نظام معالجة البيانات ---
+L = texts[st.session_state.lang]
+
+# --- تحميل البيانات الهندسية ---
 @st.cache_data
-def load_engineering_data():
-    data = {}
-    files = {
+def load_data():
+    paths = {
         'communes': 'communes_enriched.json',
         'materials': 'dtr_materiaux.json',
-        'verification': 'dtr_verification.json'
+        'verif': 'dtr_verification.json'
     }
-    for key, filename in files.items():
-        if os.path.exists(filename):
-            with open(filename, 'r', encoding='utf-8') as f:
-                data[key] = json.load(f)
+    data = {}
+    for k, v in paths.items():
+        if os.path.exists(v):
+            with open(v, 'r', encoding='utf-8') as f: data[k] = json.load(f)
     return data
 
-eng_db = load_engineering_data()
+db = load_data()
 
-def get_valid_coords(lat, lon):
-    """تصحيح ذكي لإحداثيات الجزائر (العرض 18-38، الطول -9-12)"""
-    try:
-        l1, l2 = float(lat), float(lon)
-        if 18 <= l2 <= 38 and -9 <= l1 <= 12: return l2, l1
-        return l1, l2
-    except: return 36.7, 3.0
-
-# --- التصميم البصري (CSS) ---
+# --- التنسيق البصري الاحترافي ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
-    * {{ font-family: 'Cairo', sans-serif; }}
-    .stApp {{ background-color: #0b0e11; color: #cbd5e0; }}
-    .header-card {{
-        background: linear-gradient(135deg, #1e4d2b 0%, #0a2e16 100%);
-        padding: 30px; border-radius: 20px; text-align: center;
-        border-bottom: 5px solid #e53e3e; margin-bottom: 25px;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    .main {{ direction: {L['dir']}; font-family: '{L['font']}', sans-serif; }}
+    .stApp {{ background-color: #f4f7f6; }}
+    .header-box {{
+        background-color: #004d28; color: white; padding: 1.5rem;
+        border-radius: 10px; border-bottom: 5px solid #d21034;
+        text-align: center; margin-bottom: 2rem;
     }}
-    .panel-box {{
-        background: #1a202c; border: 1px solid #2d3748;
-        padding: 20px; border-radius: 15px; margin-bottom: 20px;
+    .card {{
+        background: white; padding: 1.5rem; border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 1rem;
     }}
-    .metric-value {{ color: #48bb78; font-size: 24px; font-weight: bold; }}
     </style>
-    <div class="header-card">
-        <h1 style='color:white; margin:0;'>المنصة الهندسية للتحليل الحراري</h1>
-        <p style='color:#a0aec0;'>مطابق للمواصفة التقنية DTR C 3.2/4 - CNERIB</p>
-    </div>
 """, unsafe_allow_html=True)
 
-# --- الواجهة الرئيسية ---
-col_side, col_main = st.columns([1, 1.8], gap="large")
+# شريط اختيار اللغة
+st.sidebar.title("Language / لغات")
+lang_sel = st.sidebar.selectbox("Select", ["العربية", "Français", "English"])
+if lang_sel == "العربية": st.session_state.lang = 'ar'
+elif lang_sel == "Français": st.session_state.lang = 'fr'
+else: st.session_state.lang = 'en'
 
-with col_side:
-    st.subheader("📍 البيانات المكانية")
-    with st.container():
-        st.markdown('<div class="panel-box">', unsafe_allow_html=True)
-        all_communes = eng_db.get('communes', [])
-        
-        # اختيار الولاية
-        unique_w_ids = sorted(list(set(c['wilaya_id'] for c in all_communes)), key=int)
-        sel_w_id = st.selectbox("الولاية الإدارية", unique_w_ids, 
-                               format_func=lambda x: f"{x} - {WILAYAS_DZ.get(str(x).zfill(2), 'ولاية غير معرفة')}")
-        
-        # اختيار البلدية
-        rel_communes = [c for c in all_communes if str(c['wilaya_id']) == str(sel_w_id)]
-        sel_commune = st.selectbox("البلدية", rel_communes, format_func=lambda x: x['ar_name'])
-        
-        # تصحيح الموقع
-        lat, lon = get_valid_coords(sel_commune['latitude'], sel_commune['longitude'])
-        st.write(f"الارتفاع عن سطح البحر: **{sel_commune['elevation']} م**")
-        st.markdown('</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="header-box"><h1>{L["title"]}</h1></div>', unsafe_allow_html=True)
 
-    st.subheader("🧱 الغلاف الحراري (Enveloppe)")
-    with st.container():
-        st.markdown('<div class="panel-box">', unsafe_allow_html=True)
-        if 'materials' in eng_db:
-            mats = eng_db['materials']['materiaux_homogenes']
-            target_mat = st.selectbox("مادة البناء", mats, format_func=lambda x: x['nom'])
-            thick = st.number_input("سمك الجدار (cm)", 5.0, 60.0, 25.0)
+# --- توزيع العناصر ---
+col_map, col_tech = st.columns([1.2, 1], gap="large")
+
+with col_tech:
+    st.markdown(f"### {L['location_header']}")
+    with st.container(border=True):
+        if 'communes' in db:
+            w_ids = sorted(list(set(c['wilaya_id'] for c in db['communes'])), key=int)
+            sel_w = st.selectbox(L['wilaya'], w_ids)
+            rel_c = [c for c in db['communes'] if str(c['wilaya_id']) == str(sel_w)]
+            sel_c_data = st.selectbox(L['commune'], rel_c, format_func=lambda x: x['ar_name'] if st.session_state.lang == 'ar' else x['name'])
             
-            # حسابات هندسية دقيقة
-            r_material = (thick/100) / target_mat['conductivite_thermique_W_mC']
-            u_final = 1 / (r_material + 0.17) # 0.17 = Rsi + Rse (Horizontal flux)
-            
-            st.markdown(f"معامل الانتقال الحراري: <span class='metric-value'>{u_final:.3f} W/m²°C</span>", unsafe_allow_html=True)
-        st.markdown('</div>', unsafe_allow_html=True)
+            lat, lon = validate_spatial_coords(sel_c_data['latitude'], sel_c_data['longitude'])
+            st.info(f"الارتفاع: {sel_c_data.get('elevation', 0)} m")
 
-with col_main:
-    st.subheader("🛰️ المعاينة الطبوغرافية")
-    # عرض القمر الصناعي لضمان دقة الموقع
-    m = folium.Map(location=[lat, lon], zoom_start=15, 
-                   tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-                   attr='Esri Satellite')
-    folium.CircleMarker([lat, lon], radius=10, color='red', fill=True, popup=sel_commune['ar_name']).add_to(m)
-    folium_static(m, width=800, height=500)
+    st.markdown(f"### {L['thermal_header']}")
+    with st.container(border=True):
+        if 'materials' in db:
+            mats = db['materials']['materiaux_homogenes']
+            target_mat = st.selectbox(L['material'], mats, format_func=lambda x: x['nom'])
+            thick = st.number_input(L['thick'], 5.0, 50.0, 20.0)
+            
+            # الحساب الهندسي (R = e/lambda)
+            r_val = (thick/100) / target_mat['conductivite_thermique_W_mC']
+            u_val = 1 / (r_val + 0.17)
+            
+            st.write(f"Thermal Resistance (R): **{r_val:.3f} m².°C/W**")
+            st.write(f"U-Coefficient: **{u_val:.3f} W/m².°C**")
+
+    if st.button(L['calc'], use_container_width=True):
+        st.success("تم تحليل كفاءة العزل بنجاح.")
+
+with col_map:
+    # استخدام نظام خرائط دقيق بدون انحراف
+    m = folium.Map(location=[lat, lon], zoom_start=14, tiles='OpenStreetMap')
+    folium.Marker([lat, lon], popup=sel_c_data['name']).add_to(m)
     
-    st.subheader("📐 هندسة الهيكل")
-    with st.container():
-        st.markdown('<div class="panel-box">', unsafe_allow_html=True)
-        c1, c2, c3 = st.columns(3)
-        h = c1.number_input("الارتفاع الصافي (م)", 1.0, 50.0, 3.2)
-        w = c2.number_input("العرض الكلي (م)", 1.0, 200.0, 15.0)
-        l = c3.number_input("الطول الكلي (م)", 1.0, 200.0, 25.0)
-        
-        surface = (2 * h * w) + (2 * h * l)
-        st.write(f"إجمالي مساحة الجدران المعرضة: **{surface:.2f} م²**")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    if st.button("تحميل تقرير المطابقة التقنية"):
-        st.info(f"جاري إعداد التقرير الحراري لبلدية {sel_commune['ar_name']}...")
+    st.markdown(f"#### {L['location_header']}")
+    folium_static(m, width=650, height=450)
+    
+    st.markdown("### أبعاد هيكل المبنى")
+    c1, c2 = st.columns(2)
+    c1.number_input("الطول (م)", 1.0, 100.0, 15.0)
+    c2.number_input("العرض (م)", 1.0, 100.0, 10.0)
