@@ -11,20 +11,23 @@ st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="w
 def load_data(file_name):
     if os.path.exists(file_name):
         with open(file_name, 'r', encoding='utf-8') as f:
-            try:
-                return json.load(f)
-            except:
-                return None
+            try: return json.load(f)
+            except: return None
     return None
 
-def validate_coords(lat, lon):
+def smart_fix_coords(val1, val2):
+    """تعالج انحراف الإحداثيات بذكاء بناءً على جغرافيا الجزائر"""
     try:
-        l1, l2 = float(lat), float(lon)
-        if 18 <= l2 <= 38 and (l1 < 15 or l1 > 40):
-            return l2, l1
-        return l1, l2
+        v1, v2 = float(val1), float(val2)
+        # خط العرض (Lat) في الجزائر يترواح تقريباً بين 18 و 38
+        # خط الطول (Lon) يترواح بين -9 و 12
+        if 18 <= v1 <= 38: 
+            return v1, v2  # v1 هو خط العرض الصحيح
+        elif 18 <= v2 <= 38:
+            return v2, v1  # v2 هو خط العرض، قمنا بالتبديل
+        return v1, v2
     except:
-        return 36.7, 3.0
+        return 36.7, 3.0 # إحداثيات العاصمة كاحتياط
 
 def get_comprehensive_wilayas():
     base = load_data('data_communes_algeria.json')
@@ -41,13 +44,12 @@ def get_comprehensive_wilayas():
         w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
     return wilayas
 
-# تحميل الملفات الأساسية
+# تحميل الملفات
 wilayas_list = get_comprehensive_wilayas()
 all_communes = load_data('communes_enriched.json')
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
 
-# --- إدارة اللغات ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
 
 texts = {
@@ -63,33 +65,27 @@ texts = {
         'result_c': "الحد المرجعي (c)", 'compliant': "مطابق للمواصفات",
         'non_compliant': "غير مطابق - يحتاج عزل",
         'exterior': "تلامس خارجي مباشر", 'unheated': "تلامس مع فضاء غير مدفأ",
-        'map_title': "موقع البناء (رؤية فضائية)", 'dir': 'rtl'
+        'map_title': "موقع البناء (رؤية فضائية دقيقة)", 'dir': 'rtl'
     },
     'fr': {
         'title': "Analyseur Thermique (DTR C 3.2/4)",
-        'subtitle': "République Algérienne Démocratique et Populaire - CNERIB",
+        'subtitle': "République Algérienne - CNERIB",
         'location': "Localisation & Climat",
         'wilaya': "Wilaya", 'commune': "Commune",
         'parois': "Caractéristiques de la Paroi",
-        'dimensions': "Dimensions du bâtiment", 'material': "Matériau Principal",
-        'thickness': "Épaisseur (cm)", 'contact': "Type de Contact",
-        'calc': "Lancer l'Analyse", 'result_u': "Coeff. U",
-        'result_c': "Limite (c)", 'compliant': "Conforme aux Normes",
-        'non_compliant': "Non Conforme - Isolation requise",
-        'exterior': "Contact extérieur", 'unheated': "Local non chauffé",
+        'dimensions': "Dimensions", 'material': "Matériau",
+        'thickness': "Épaisseur (cm)", 'contact': "Contact",
+        'calc': "Analyser", 'result_u': "Coeff. U",
+        'result_c': "Limite (c)", 'compliant': "Conforme",
+        'non_compliant': "Non Conforme",
+        'exterior': "Extérieur", 'unheated': "Non chauffé",
         'map_title': "Localisation (Vue Satellite)", 'dir': 'ltr'
     }
 }
 
-with st.sidebar:
-    st.title("🌐 Settings / الإعدادات")
-    lang_choice = st.selectbox("Select Language / اختر اللغة", options=["العربية", "Français", "English"])
-    if lang_choice == "العربية": st.session_state.lang = 'ar'
-    elif lang_choice == "Français": st.session_state.lang = 'fr'
-    else: st.session_state.lang = 'en'
-
 L = texts.get(st.session_state.lang, texts['ar'])
 
+# --- تصميم واجهة المستخدم ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
@@ -114,19 +110,18 @@ with col_inputs:
     with st.container(border=True):
         if wilayas_list:
             w_options = {str(w['id']).zfill(2): w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in wilayas_list}
-            sel_w_id = st.selectbox(L['wilaya'], options=list(w_options.keys()), format_func=lambda x: f"{x} - {w_options[x]}")
+            sel_w_id = st.selectbox(L['wilaya'], list(w_options.keys()), format_func=lambda x: f"{x} - {w_options[x]}")
             curr_w = next(w for w in wilayas_list if str(w['id']).zfill(2) == sel_w_id)
             
-            lat, lon, elevation = 36.7, 3.0, 0
+            lat, lon = smart_fix_coords(curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0))
+            elevation = curr_w.get('elevation', 0)
+
             if all_communes:
                 rel_communes = [c for c in all_communes if str(c['wilaya_id']).zfill(2) == sel_w_id or str(c['wilaya_id']) == str(int(sel_w_id))]
                 if rel_communes:
-                    sel_c = st.selectbox(L['commune'], options=rel_communes, format_func=lambda x: x['ar_name'] if st.session_state.lang == 'ar' else x['name'])
-                    lat, lon = validate_coords(sel_c['latitude'], sel_c['longitude'])
-                    elevation = sel_c.get('elevation', curr_w.get('elevation', 0))
-                else:
-                    lat, lon = validate_coords(curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0))
-                    elevation = curr_w.get('elevation', 0)
+                    sel_c = st.selectbox(L['commune'], rel_communes, format_func=lambda x: x['ar_name'] if st.session_state.lang == 'ar' else x['name'])
+                    lat, lon = smart_fix_coords(sel_c['latitude'], sel_c['longitude'])
+                    elevation = sel_c.get('elevation', elevation)
             
             zone = curr_w.get('thermal_zone_winter', 'A')
             st.info(f"Zone: **{zone}** | Elevation: **{elevation}m**")
@@ -143,25 +138,19 @@ with col_inputs:
 
     if st.button(L['calc'], use_container_width=True):
         u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
+        ref_table = verification_data.get('c_parois_verticales', {}).get('logement_individuel', {}) if verification_data else {}
+        target_c = ref_table.get(zone, 1.2)
         
-        # --- حل مشكلة KeyError بشكل جذري ---
-        # استخدام .get() المتسلسل يمنع تعطل البرنامج إذا غابت البيانات
-        ref_table = verification_data.get('c_parois_verticales', {}) if verification_data else {}
-        ref_type = ref_table.get('logement_individuel', {})
-        
-        # محاولة إيجاد القيمة حسب المنطقة، مع الرجوع لقيمة افتراضية (1.2)
-        target_c = ref_type.get(zone, 1.2)
-
         st.divider()
         st.metric(L['result_u'], f"{u_val:.3f} W/m²°C")
-        st.metric(L['result_c'], f"{target_c}")
         is_ok = u_val <= target_c
         color = "#2e7d32" if is_ok else "#d32f2f"
         st.markdown(f"<div style='background:{color}; color:white; padding:15px; border-radius:8px; text-align:center;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
 with col_map:
     st.markdown(f"### {L['map_title']}")
-    m = folium.Map(location=[lat, lon], zoom_start=13, 
+    # الخريطة مع معالجة الانحراف
+    m = folium.Map(location=[lat, lon], zoom_start=14, 
                    tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 
                    attr='Esri Satellite')
     folium.Marker([lat, lon], icon=folium.Icon(color='red', icon='home')).add_to(m)
