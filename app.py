@@ -14,20 +14,31 @@ def load_data(file_name):
             return json.load(f)
     return None
 
-# Load Files
-wilayas_data = load_data('data_communes_algeria.json')
+# دالة لدمج المناطق الحرارية من ملفاتك (A, B, C) لضمان عدم حدوث KeyError
+def get_comprehensive_wilayas():
+    base = load_data('data_communes_algeria.json')
+    if not base: return []
+    
+    wilayas = base.get('wilayas', [])
+    zone_map = {}
+    
+    # تحميل المناطق من الملفات التي رفعتها
+    for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
+                           ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
+        data = load_data(z_file)
+        if data:
+            for item in data:
+                if 'id' in item: zone_map[item['id']] = z_name
+    
+    # تحديث القائمة الأساسية
+    for w in wilayas:
+        w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
+    return wilayas
+
+# تحميل الملفات
+wilayas_list = get_comprehensive_wilayas()
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
-
-# --- Logic for Thermal Zones Correction ---
-# تصحيح المنطقة بناءً على البيانات الرسمية (شمال، هضاب، جنوب)
-def get_verified_zone(w_id, lat, elevation):
-    if lat > 35.5: 
-        return "A" if elevation < 600 else "B"
-    elif 33.5 < lat <= 35.5:
-        return "B" if elevation < 900 else "C"
-    else:
-        return "C" # المناطق الصحراوية والجنوب الكبير
 
 # --- Language Management ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
@@ -75,7 +86,7 @@ texts = {
 }
 L = texts[st.session_state.lang]
 
-# --- CSS for Professional Look ---
+# --- CSS Design ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
@@ -85,13 +96,8 @@ st.markdown(f"""
         color: white !important; padding: 30px; border-radius: 15px;
         text-align: center; border-bottom: 6px solid #d21034; margin-bottom: 25px;
     }}
-    .header-box h1 {{ color: white !important; margin: 0; }}
-    .header-box p {{ color: #eeeeee !important; margin: 5px 0 0 0; opacity: 0.9; }}
-    
     .map-frame {{
-        border: 4px solid #ffffff;
-        border-radius: 15px;
-        overflow: hidden;
+        border: 4px solid #ffffff; border-radius: 15px; overflow: hidden;
         box-shadow: 0 8px 20px rgba(0,0,0,0.2);
     }}
     </style>
@@ -101,33 +107,20 @@ st.markdown(f"""
     </div>
 """, unsafe_allow_html=True)
 
-# --- Sidebar ---
-with st.sidebar:
-    st.write("Language / اللغة")
-    c1, c2 = st.columns(2)
-    with c1: st.button("AR", on_click=set_lang, args=('ar',), use_container_width=True)
-    with c2: st.button("FR", on_click=set_lang, args=('fr',), use_container_width=True)
-    st.divider()
-    st.caption("DTR C 3.2/4 Edition 2016")
+# --- UI Layout ---
+col_map, col_inputs = st.columns([1.2, 1], gap="large")
 
-# --- Layout ---
-col_left, col_right = st.columns([1.2, 1], gap="large")
-
-with col_right:
+with col_inputs:
     st.markdown(f"### {L['location']}")
     with st.container(border=True):
-        if wilayas_data:
-            w_names = [w['name_ar' if st.session_state.lang == 'ar' else 'name'] for w in wilayas_data['wilayas']]
-            sel_w = st.selectbox("Wilaya", w_names)
-            curr_w = next(w for w in wilayas_data['wilayas'] if w['name' + ('_ar' if st.session_state.lang == 'ar' else '')] == sel_w)
+        if wilayas_list:
+            w_names = [f"{str(w['id']).zfill(2)} - {w['name_ar' if st.session_state.lang == 'ar' else 'name']}" for w in wilayas_list]
+            sel_w_name = st.selectbox("Wilaya", w_names)
+            curr_w = next(w for w in wilayas_list if f"{str(w['id']).zfill(2)}" in sel_w_name)
             
-            # التصحيح التلقائي للمنطقة الحرارية
-            lat = curr_w.get('latitude', 36.7)
-            lon = curr_w.get('longitude', 3.0)
-            elevation = curr_w.get('elevation', 0)
-            zone = get_verified_zone(curr_w['id'], lat, elevation)
-            
-            st.info(f"Zone: **{zone}** | Elevation: **{elevation}m**")
+            zone = curr_w.get('thermal_zone_winter', 'A')
+            lat, lon = curr_w.get('latitude', 36.7), curr_w.get('longitude', 3.0)
+            st.info(f"Zone: **{zone}** | Elevation: **{curr_w.get('elevation', 0)}m**")
 
     st.markdown(f"### {L['parois']}")
     with st.container(border=True):
@@ -140,49 +133,32 @@ with col_right:
             rsi_rse = 0.17 if contact_type == L['exterior'] else 0.22
 
     if st.button(L['calc'], use_container_width=True):
-        lambda_val = curr_m['conductivite_thermique_W_mC']
-        r_material = (thick / 100) / lambda_val
-        u_total = 1 / (r_material + rsi_rse)
+        u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
         
+        # معالجة KeyError بشكل آمن
         target_c = 1.2
-        if verification_data:
-            ref_dict = verification_data['c_parois_verticales'].get('logement_individuel', {})
-            target_c = ref_dict.get(zone, 1.2)
+        if verification_data and 'c_parois_verticales' in verification_data:
+            ref = verification_data['c_parois_verticales'].get('logement_individuel', {})
+            target_c = ref.get(zone, ref.get(zone[0], 1.2))
 
         st.divider()
-        st.metric(L['result_u'], f"{u_total:.3f}")
+        st.metric(L['result_u'], f"{u_val:.3f}")
         st.metric(L['result_c'], f"{target_c}")
         
-        is_ok = u_total <= target_c
-        status_color = "#006233" if is_ok else "#d21034"
-        st.markdown(f"<div style='background:{status_color}; color:white; padding:20px; border-radius:10px; text-align:center; font-size:22px; font-weight:bold;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
+        is_ok = u_val <= target_c
+        color = "#006233" if is_ok else "#d21034"
+        st.markdown(f"<div style='background:{color}; color:white; padding:20px; border-radius:10px; text-align:center; font-size:22px; font-weight:bold;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
-with col_left:
+with col_map:
     st.markdown(f"### {L['map_title']}")
-    # إطار الخريطة الاحترافي
     st.markdown('<div class="map-frame">', unsafe_allow_html=True)
-    
-    # إنشاء خريطة القمر الصناعي
-    m = folium.Map(
-        location=[lat, lon], 
-        zoom_start=9,
-        tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        attr='Esri Satellite'
-    )
-    
-    # إضافة علامة الموقع
-    folium.Marker(
-        [lat, lon],
-        popup=f"{curr_w['name_ar']} - Zone {zone}",
-        icon=folium.Icon(color='red', icon='info-sign')
-    ).add_to(m)
-    
-    folium_static(m, width=700, height=550)
+    m = folium.Map(location=[lat, lon], zoom_start=9, tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr='Esri Satellite')
+    folium.Marker([lat, lon], popup=f"{curr_w['name_ar']} - Zone {zone}", icon=folium.Icon(color='red')).add_to(m)
+    folium_static(m, width=700, height=500)
     st.markdown('</div>', unsafe_allow_html=True)
     
-    # أبعاد الهيكل أسفل الخريطة
     st.markdown(f"### {L['dimensions']}")
     with st.container(border=True):
         c1, c2 = st.columns(2)
-        height = c1.number_input("H (m)", 1.0, 50.0, 3.0)
-        width = c2.number_input("W (m)", 1.0, 100.0, 5.0)
+        c1.number_input("H (m)", 1.0, 50.0, 3.0)
+        c2.number_input("W (m)", 1.0, 100.0, 5.0)
