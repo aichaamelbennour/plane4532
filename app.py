@@ -11,17 +11,17 @@ st.set_page_config(page_title="DTR Thermal Pro", page_icon="🇩🇿", layout="w
 def load_data(file_name):
     if os.path.exists(file_name):
         with open(file_name, 'r', encoding='utf-8') as f:
-            return json.load(f)
+            try:
+                return json.load(f)
+            except:
+                return None
     return None
 
 def validate_coords(lat, lon):
-    """دالة لضمان عدم انعكاس الإحداثيات في الجزائر"""
     try:
         l1, l2 = float(lat), float(lon)
-        # في الجزائر، خط العرض (Latitude) دائماً يكون أكبر من 18
-        # وخط الطول (Longitude) عادة ما يكون أصغر من 12
         if 18 <= l2 <= 38 and (l1 < 15 or l1 > 40):
-            return l2, l1  # تبديل إذا كانت القيم معكوسة
+            return l2, l1
         return l1, l2
     except:
         return 36.7, 3.0
@@ -29,17 +29,14 @@ def validate_coords(lat, lon):
 def get_comprehensive_wilayas():
     base = load_data('data_communes_algeria.json')
     if not base: return []
-    
     wilayas = base.get('wilayas', [])
     zone_map = {}
-    
     for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
                            ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
         data = load_data(z_file)
         if data:
             for item in data:
                 if 'id' in item: zone_map[item['id']] = z_name
-    
     for w in wilayas:
         w['thermal_zone_winter'] = zone_map.get(w['id'], w.get('thermal_zone_winter', 'A'))
     return wilayas
@@ -84,19 +81,15 @@ texts = {
     }
 }
 
-# (اللغة الإنجليزية مضافة أيضاً في القاموس الأصلي)
-
 with st.sidebar:
     st.title("🌐 Settings / الإعدادات")
-    lang_choice = st.selectbox("Select Language / اختر اللغة", 
-                               options=["العربية", "Français", "English"])
+    lang_choice = st.selectbox("Select Language / اختر اللغة", options=["العربية", "Français", "English"])
     if lang_choice == "العربية": st.session_state.lang = 'ar'
     elif lang_choice == "Français": st.session_state.lang = 'fr'
     else: st.session_state.lang = 'en'
 
 L = texts.get(st.session_state.lang, texts['ar'])
 
-# --- تصميم CSS ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
@@ -124,11 +117,11 @@ with col_inputs:
             sel_w_id = st.selectbox(L['wilaya'], options=list(w_options.keys()), format_func=lambda x: f"{x} - {w_options[x]}")
             curr_w = next(w for w in wilayas_list if str(w['id']).zfill(2) == sel_w_id)
             
+            lat, lon, elevation = 36.7, 3.0, 0
             if all_communes:
                 rel_communes = [c for c in all_communes if str(c['wilaya_id']).zfill(2) == sel_w_id or str(c['wilaya_id']) == str(int(sel_w_id))]
                 if rel_communes:
                     sel_c = st.selectbox(L['commune'], options=rel_communes, format_func=lambda x: x['ar_name'] if st.session_state.lang == 'ar' else x['name'])
-                    # تصحيح الإحداثيات هنا
                     lat, lon = validate_coords(sel_c['latitude'], sel_c['longitude'])
                     elevation = sel_c.get('elevation', curr_w.get('elevation', 0))
                 else:
@@ -150,17 +143,24 @@ with col_inputs:
 
     if st.button(L['calc'], use_container_width=True):
         u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
-        ref = verification_data['c_parois_verticales'].get('logement_individuel', {}) if verification_data else {}
-        target_c = ref.get(zone, 1.2)
+        
+        # --- حل مشكلة KeyError بشكل جذري ---
+        # استخدام .get() المتسلسل يمنع تعطل البرنامج إذا غابت البيانات
+        ref_table = verification_data.get('c_parois_verticales', {}) if verification_data else {}
+        ref_type = ref_table.get('logement_individuel', {})
+        
+        # محاولة إيجاد القيمة حسب المنطقة، مع الرجوع لقيمة افتراضية (1.2)
+        target_c = ref_type.get(zone, 1.2)
+
         st.divider()
         st.metric(L['result_u'], f"{u_val:.3f} W/m²°C")
+        st.metric(L['result_c'], f"{target_c}")
         is_ok = u_val <= target_c
         color = "#2e7d32" if is_ok else "#d32f2f"
         st.markdown(f"<div style='background:{color}; color:white; padding:15px; border-radius:8px; text-align:center;'>{L['compliant'] if is_ok else L['non_compliant']}</div>", unsafe_allow_html=True)
 
 with col_map:
     st.markdown(f"### {L['map_title']}")
-    # الخريطة الآن تستخدم الإحداثيات المصححة
     m = folium.Map(location=[lat, lon], zoom_start=13, 
                    tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 
                    attr='Esri Satellite')
