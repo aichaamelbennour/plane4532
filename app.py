@@ -7,42 +7,33 @@ from streamlit_folium import folium_static
 # --- إعدادات الصفحة ---
 st.set_page_config(page_title="DTR Thermal Pro", layout="wide")
 
-# --- دالة تحميل البيانات التقنية ---
+# --- دالة تحميل البيانات ---
 def load_data(file_name):
     if os.path.exists(file_name):
         with open(file_name, 'r', encoding='utf-8') as f:
             return json.load(f)
     return None
 
-# تحميل بيانات المواد والتحقق
+def get_comprehensive_data():
+    base = load_data('data_communes_algeria.json')
+    if not base: return [], {}
+    
+    wilayas = base.get('wilayas', [])
+    zone_map = {}
+    
+    # تحميل المناطق الحرارية التفصيلية لكل بلدية
+    for z_file, z_name in [('communes_zone_A.json', 'A'), ('communes_zone_A1.json', 'A1'), 
+                           ('communes_zone_B.json', 'B'), ('communes_zone_C.json', 'C')]:
+        z_data = load_data(z_file)
+        if z_data:
+            for item in z_data:
+                if 'id' in item: zone_map[item['id']] = z_name
+    return wilayas, zone_map
+
+# تحميل الملفات الأساسية
+wilayas_list, zone_map = get_comprehensive_data()
 materials_data = load_data('dtr_materiaux.json')
 verification_data = load_data('dtr_verification.json')
-
-# --- بيانات افتراضية للمناطق الحرارية (حسب التنظيم الجزائري) ---
-# ملاحظة: هذا مثال لهيكل البيانات، يمكن توسيعه ليشمل كافة البلديات
-ALGERIA_ADMIN_DATA = {
-    "01 - Adrar": {
-        "Dairas": {
-            "Adrar": ["Adrar", "Bouda", "Ouled Ahmed Tammi"],
-            "Fenoughil": ["Fenoughil", "Tamest", "Benhomane"]
-        },
-        "Default_Zone": "C"
-    },
-    "16 - Alger": {
-        "Dairas": {
-            "Sidi M'Hamed": ["Alger Centre", "Sidi M'Hamed", "El Madania", "El Mouradia"],
-            "Bouzareah": ["Bouzareah", "Beni Messous", "Dely Ibrahim", "Cheraga"]
-        },
-        "Default_Zone": "A"
-    },
-    "31 - Oran": {
-        "Dairas": {
-            "Oran": ["Oran"],
-            "Bir El Djir": ["Bir El Djir", "Hassi Ben Okba", "Hassi Bounif"]
-        },
-        "Default_Zone": "A"
-    }
-}
 
 # --- إدارة اللغات ---
 if 'lang' not in st.session_state: st.session_state.lang = 'ar'
@@ -89,13 +80,11 @@ with st.sidebar:
     st.title("Settings")
     lang_choice = st.selectbox("Language", ["العربية", "Français", "English"], 
                                index=0 if st.session_state.lang == 'ar' else 1 if st.session_state.lang == 'fr' else 2)
-    if lang_choice == "العربية": st.session_state.lang = 'ar'
-    elif lang_choice == "Français": st.session_state.lang = 'fr'
-    else: st.session_state.lang = 'en'
+    st.session_state.lang = 'ar' if lang_choice == "العربية" else 'fr' if lang_choice == "Français" else 'en'
 
 L = texts[st.session_state.lang]
 
-# --- CSS ---
+# --- تصميم CSS رسمي ---
 st.markdown(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
@@ -117,21 +106,32 @@ col_map, col_inputs = st.columns([1.3, 1], gap="large")
 with col_inputs:
     st.markdown(f"### {L['location']}")
     with st.container(border=True):
-        # اختيار الولاية
-        wilaya_options = list(ALGERIA_ADMIN_DATA.keys())
-        sel_wilaya = st.selectbox(L['wilaya'], wilaya_options)
-        
-        # اختيار الدائرة بناءً على الولاية
-        daira_options = list(ALGERIA_ADMIN_DATA[sel_wilaya]["Dairas"].keys())
-        sel_daira = st.selectbox(L['daira'], daira_options)
-        
-        # اختيار البلدية بناءً على الدائرة
-        commune_options = ALGERIA_ADMIN_DATA[sel_wilaya]["Dairas"][sel_daira]
-        sel_commune = st.selectbox(L['commune'], commune_options)
-        
-        # تحديد المنطقة الافتراضية (يمكنك ربطها بملف JSON المناطق لاحقاً)
-        zone = ALGERIA_ADMIN_DATA[sel_wilaya]["Default_Zone"]
-        st.info(f"Zone: {zone}")
+        if wilayas_list:
+            # 1. قائمة الولايات بالكامل (69 ولاية أو حسب ملفك)
+            w_names = [f"{str(w['id']).zfill(2)} - {w['name_ar' if st.session_state.lang == 'ar' else 'name']}" for w in wilayas_list]
+            sel_w_name = st.selectbox(L['wilaya'], w_names)
+            curr_w = next(w for w in wilayas_list if f"{str(w['id']).zfill(2)}" in sel_w_name)
+
+            # 2. استخراج الدوائر التابعة للولاية المختارة ديناميكياً
+            d_key = 'daira_name_ar' if st.session_state.lang == 'ar' else 'daira_name'
+            dairas = sorted(list(set([c.get(d_key, "N/A") for c in curr_w.get('communes', [])])))
+            sel_daira = st.selectbox(L['daira'], dairas)
+
+            # 3. استخراج البلديات التابعة للدائرة المختارة ديناميكياً
+            c_key = 'name_ar' if st.session_state.lang == 'ar' else 'name'
+            communes = [c for c in curr_w.get('communes', []) if c.get(d_key) == sel_daira]
+            sel_commune_name = st.selectbox(L['commune'], [c.get(c_key, "N/A") for c in communes])
+            
+            # تحديد البلدية والبيانات الجغرافية
+            curr_c_list = [c for c in communes if c.get(c_key) == sel_commune_name]
+            curr_c = curr_c_list[0] if curr_c_list else {}
+            
+            # جلب المنطقة الحرارية للبلدية (دقيق جداً)
+            zone = zone_map.get(curr_c.get('id'), curr_w.get('thermal_zone_winter', 'A'))
+            lat, lon = curr_c.get('latitude', 36.7), curr_c.get('longitude', 3.0)
+            st.info(f"Zone: {zone}")
+        else:
+            st.error("Error: data_communes_algeria.json not found.")
 
     st.markdown(f"### {L['parois']}")
     with st.container(border=True):
@@ -146,15 +146,15 @@ with col_inputs:
     if st.button(L['calc'], use_container_width=True, type="primary"):
         u_val = 1 / ((thick/100)/curr_m['conductivite_thermique_W_mC'] + rsi_rse)
         
-        # جلب الحد المرجعي
         target_c = 1.2
         if verification_data:
             ref = verification_data.get('c_parois_verticales', {}).get('logement_individuel', {})
             target_c = ref.get(zone, 1.2)
 
         st.divider()
-        st.metric(L['result_u'], f"{u_val:.3f} W/m²C")
-        st.metric(L['result_c'], f"{target_c}")
+        c1, c2 = st.columns(2)
+        c1.metric(L['result_u'], f"{u_val:.3f}")
+        c2.metric(L['result_c'], f"{target_c}")
         
         is_ok = u_val <= target_c
         bg_color = "#006233" if is_ok else "#d21034"
@@ -162,16 +162,14 @@ with col_inputs:
 
 with col_map:
     st.markdown(f"### {L['map_title']}")
-    # إحداثيات افتراضية حسب الولاية المختارة (يمكنك تدقيقها لكل بلدية)
-    coords = {"01 - Adrar": [27.8, -0.2], "16 - Alger": [36.7, 3.0], "31 - Oran": [35.6, -0.6]}
-    m = folium.Map(location=coords.get(sel_wilaya, [36.7, 3.0]), zoom_start=11, 
+    m = folium.Map(location=[lat, lon], zoom_start=12, 
                    tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 
                    attr='Esri Satellite')
-    folium.Marker(coords.get(sel_wilaya, [36.7, 3.0]), popup=sel_commune).add_to(m)
+    folium.Marker([lat, lon], popup=sel_commune_name).add_to(m)
     folium_static(m, width=750, height=450)
     
     st.markdown("### Dimensions")
     with st.container(border=True):
-        c1, c2 = st.columns(2)
-        c1.number_input("Height (m)", 1.0, 50.0, 3.0)
-        c2.number_input("Width (m)", 1.0, 100.0, 5.0)
+        col_h, col_w = st.columns(2)
+        col_h.number_input("Height (m)", 1.0, 50.0, 3.0)
+        col_w.number_input("Width (m)", 1.0, 100.0, 5.0)
