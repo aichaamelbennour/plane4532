@@ -1,0 +1,173 @@
+import streamlit as st
+import tempfile
+import os
+from ifcopenshell import open as ifc_open
+import plotly.graph_objects as go
+import numpy as np
+
+st.set_page_config(page_title="Visualisateur IFC 3D", layout="wide")
+st.title("🏢 Visualisateur de bâtiments IFC en 3D")
+st.markdown("Téléchargez un fichier IFC pour visualiser le modèle en 3D")
+
+# Fonction pour extraire les données géométriques
+def extract_ifc_data(ifc_file):
+    """Extrait les positions des éléments principaux du bâtiment"""
+    walls = []
+    slabs = []
+    columns = []
+    
+    # Parcourir tous les éléments du bâtiment
+    for product in ifc_file.by_type("IfcProduct"):
+        if not product.Representation:
+            continue
+            
+        # Vérifier le type d'élément
+        element_type = product.is_a()
+        
+        # Obtenir la position
+        if hasattr(product, "ObjectPlacement"):
+            try:
+                placement = product.ObjectPlacement
+                if hasattr(placement, "RelativePlacement"):
+                    location = placement.RelativePlacement.Location
+                    if location:
+                        coords = [location.Coordinates[0], location.Coordinates[1], location.Coordinates[2]]
+                        
+                        element_data = {
+                            "type": element_type,
+                            "name": getattr(product, "Name", "Sans nom"),
+                            "position": coords,
+                            "height": 3.0  # Hauteur par défaut en mètres
+                        }
+                        
+                        if "Wall" in element_type:
+                            walls.append(element_data)
+                        elif "Slab" in element_type:
+                            slabs.append(element_data)
+                        elif "Column" in element_type:
+                            columns.append(element_data)
+            except:
+                continue
+    
+    return walls, slabs, columns
+
+# Interface de téléchargement
+uploaded_file = st.file_uploader(
+    "📂 Choisissez un fichier IFC",
+    type=["ifc"],
+    help="Formats acceptés : .ifc"
+)
+
+if uploaded_file is not None:
+    # Sauvegarde temporaire
+    with tempfile.NamedTemporaryFile(delete=False, suffix='.ifc') as tmp_file:
+        tmp_file.write(uploaded_file.getvalue())
+        tmp_path = tmp_file.name
+    
+    try:
+        # Chargement du fichier IFC
+        with st.spinner("Chargement du fichier IFC..."):
+            ifc_file = ifc_open(tmp_path)
+            walls, slabs, columns = extract_ifc_data(ifc_file)
+        
+        st.success(f"✅ Fichier chargé : {uploaded_file.name}")
+        st.info(f"📊 Éléments détectés : {len(walls)} murs, {len(slabs)} planchers, {len(columns)} colonnes")
+        
+        # Création de la visualisation 3D
+        fig = go.Figure()
+        
+        # Ajouter les murs (cubes verts)
+        for wall in walls:
+            x, y, z = wall["position"]
+            fig.add_trace(go.Mesh3d(
+                x=[x-0.2, x+0.2, x+0.2, x-0.2, x-0.2, x+0.2, x+0.2, x-0.2],
+                y=[y-0.2, y-0.2, y+0.2, y+0.2, y-0.2, y-0.2, y+0.2, y+0.2],
+                z=[z, z, z, z, z+wall["height"], z+wall["height"], z+wall["height"], z+wall["height"]],
+                i=[0, 0, 0, 1, 2, 3, 4, 5, 6],
+                j=[1, 2, 3, 2, 3, 4, 5, 6, 7],
+                k=[2, 3, 0, 3, 0, 7, 6, 7, 4],
+                color='green',
+                opacity=0.6,
+                name=f"Mur: {wall['name']}"
+            ))
+        
+        # Ajouter les planchers (bleus)
+        for slab in slabs:
+            x, y, z = slab["position"]
+            fig.add_trace(go.Mesh3d(
+                x=[x-1, x+1, x+1, x-1, x-1, x+1, x+1, x-1],
+                y=[y-1, y-1, y+1, y+1, y-1, y-1, y+1, y+1],
+                z=[z, z, z, z, z+0.2, z+0.2, z+0.2, z+0.2],
+                i=[0, 0, 0, 1, 2, 3, 4, 5, 6],
+                j=[1, 2, 3, 2, 3, 4, 5, 6, 7],
+                k=[2, 3, 0, 3, 0, 7, 6, 7, 4],
+                color='blue',
+                opacity=0.5,
+                name=f"Plancher: {slab['name']}"
+            ))
+        
+        # Ajouter les colonnes (rouges)
+        for col in columns:
+            x, y, z = col["position"]
+            fig.add_trace(go.Mesh3d(
+                x=[x-0.15, x+0.15, x+0.15, x-0.15, x-0.15, x+0.15, x+0.15, x-0.15],
+                y=[y-0.15, y-0.15, y+0.15, y+0.15, y-0.15, y-0.15, y+0.15, y+0.15],
+                z=[z, z, z, z, z+col["height"], z+col["height"], z+col["height"], z+col["height"]],
+                i=[0, 0, 0, 1, 2, 3, 4, 5, 6],
+                j=[1, 2, 3, 2, 3, 4, 5, 6, 7],
+                k=[2, 3, 0, 3, 0, 7, 6, 7, 4],
+                color='red',
+                opacity=0.7,
+                name=f"Colonne: {col['name']}"
+            ))
+        
+        # Configuration de la scène
+        fig.update_layout(
+            scene=dict(
+                xaxis_title="X (mètres)",
+                yaxis_title="Y (mètres)",
+                zaxis_title="Z (mètres)",
+                camera=dict(
+                    eye=dict(x=1.5, y=1.5, z=1.5)
+                )
+            ),
+            title="Modèle 3D du bâtiment",
+            showlegend=True,
+            height=700
+        )
+        
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Informations supplémentaires
+        with st.expander("📋 Détails du modèle"):
+            st.write(f"**Fichier :** {uploaded_file.name}")
+            st.write(f"**Nombre de murs :** {len(walls)}")
+            st.write(f"**Nombre de planchers :** {len(slabs)}")
+            st.write(f"**Nombre de colonnes :** {len(columns)}")
+            
+            if walls:
+                st.subheader("Murs détectés")
+                for wall in walls[:10]:  # Afficher les 10 premiers
+                    st.write(f"- {wall['name']} à la position {wall['position']}")
+    
+    except Exception as e:
+        st.error(f"❌ Erreur lors du chargement : {str(e)}")
+        st.info("Assurez-vous que le fichier IFC est valide et contient des données géométriques")
+    
+    finally:
+        # Nettoyage
+        os.unlink(tmp_path)
+
+else:
+    st.info("👈 Commencez par télécharger un fichier IFC")
+    
+    # Exemple d'affichage
+    with st.expander("ℹ️ Instructions"):
+        st.markdown("""
+        **Comment utiliser :**
+        1. Téléchargez un fichier IFC (Industry Foundation Classes)
+        2. L'application extrait automatiquement les murs, planchers et colonnes
+        3. Visualisez le modèle en 3D interactif (zoom, rotation)
+        
+        **Fichiers IFC :** Utilisez des fichiers IFC provenant de logiciels BIM comme Revit, ArchiCAD, ou des fichiers IFC standards.
+        """)
